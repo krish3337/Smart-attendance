@@ -1,0 +1,316 @@
+/* ============================================
+   Ultrasonic Attendance — Phase 1 Stylesheet
+   ============================================ */
+
+:root {
+    --bg: #f4f6f9;
+    --card-bg: #ffffff;
+    --text: #1e293b;
+    --text-muted: #64748b;
+    --border: #e2e8f0;
+    --admin-accent: #3b82f6;
+    --admin-accent-hover: #2563eb;
+    --student-accent: #10b981;
+    --student-accent-hover: #059669;
+    --danger: #ef4444;
+    --radius: 14px;
+    --radius-sm: 8px;
+    --shadow: 0 1px 3px rgba(0,0,0,0.06), 0 1px 2px rgba(0,0,0,0.04);
+    --shadow-lg: 0 4px 12px rgba(0,0,0,0.08);
+}
+
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    background-color: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 24px 16px;
+}
+
+/* ---- Header ---- */
+.header {
+    text-align: center;
+    margin-bottom: 28px;
+}
+
+.header h1 {
+    font-size: 1.5rem;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+}
+
+.header p {
+    color: var(--text-muted);
+    font-size: 0.875rem;
+    margin-top: 4px;
+}
+
+/* ---- Profile Switcher (pill toggle) ---- */
+.profile-switcher {
+    display: flex;
+    background: var(--card-bg);
+    border-radius: 50px;
+    padding: 4px;
+    box-shadow: var(--shadow);
+    margin-bottom: 28px;
+    width: 280px;
+}
+
+.profile-btn {
+    flex: 1;
+    padding: 10px 0;
+    border: none;
+    border-radius: 50px;
+    background: transparent;
+    font-size: 0.9rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.25s ease;
+    color: var(--text-muted);
+}
+
+.profile-btn.active-admin {
+    background: var(--admin-accent);
+    color: #fff;
+    box-shadow: 0 2px 8px rgba(59, 130, 246, 0.35);
+}
+
+.profile-btn.active-student {
+    background: var(--student-accent);
+    color: #fff;
+    box-shadow: 0 2px 8px rgba(16, 185, 129, 0.35);
+}
+
+/* ---- Main container ---- */
+.main {
+    width: 100%;
+    max-width: 440px;
+}
+
+/* ---- Cards ---- */
+.card {
+    background: var(--card-bg);
+    border-radius: var(--radius);
+    padding: 24px;
+    box-shadow: var(--shadow);
+    margin-bottom: 16px;
+}
+
+.card-title {
+    font-size: 0.8rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-muted);
+    margin-bottom: 16px;
+}
+
+/* ---- Form elements ---- */
+label {
+    display: block;
+    font-size: 0.85rem;
+    font-weight: 600;
+    margin-bottom: 6px;
+    color: var(--text);
+}
+
+input[type="text"],
+select {
+    width: 100%;
+    padding: 10px 14px;
+    border: 1.5px solid var(--border);
+    border-radius: var(--radius-sm);
+    font-size: 1rem;
+    background: #f8fafc;
+    color: var(--text);
+    transition: border-color 0.2s;
+    outline: none;
+}
+
+input[type="text"]:focus,
+select:focus {
+    border-color: var(--admin-accent);
+}
+
+.form-group {
+    margin-bottom: 16px;
+}
+
+/* ---- Buttons ---- */
+.btn {
+    display: block;
+    width: 100%;
+    padding: 14px;
+    border: none;
+    border-radius: var(--radius-sm);
+    font-size: 1rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s;
+    letter-spacing: 0.01em;
+}
+
+.btn-admin {
+    background: var(--admin-accent);
+    color: #fff;
+}
+
+.btn-admin:hover {
+    background: var(--admin-accent-hover);
+}
+
+.btn-admin:disabled {
+    background: #93c5fd;
+    cursor: not-allowed;
+}
+
+.btn-student {
+    background: var(--student-accent);
+    color: #fff;
+}
+
+.btn-student:hover {
+    background: var(--student-accent-hover);
+}
+
+.btn-student-stop {
+    background: var(--danger);
+    color: #fff;
+}
+
+.btn-student-stop:hover {
+    background: #dc2626;
+}
+
+/* ---- Status messages ---- */
+.status {
+    text-align: center;
+    font-size: 0.85rem;
+    font-weight: 600;
+    min-height: 20px;
+    margin-top: 12px;
+    transition: color 0.2s;
+}
+
+.status.info { color: var(--admin-accent); }
+.status.success { color: var(--student-accent); }
+.status.error { color: var(--danger); }
+
+/* ---- Received message display ---- */
+.received-box {
+    text-align: center;
+    padding: 24px 16px;
+    border: 2.5px dashed var(--border);
+    border-radius: var(--radius);
+    background: #f8fafc;
+    min-height: 90px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.3s ease;
+}
+
+.received-box.waiting {
+    border-color: var(--border);
+}
+
+.received-box.detected {
+    border-color: var(--student-accent);
+    background: #ecfdf5;
+}
+
+.received-token {
+    font-size: 2rem;
+    font-weight: 800;
+    letter-spacing: 0.1em;
+    color: var(--text);
+}
+
+.received-label {
+    font-size: 0.8rem;
+    color: var(--text-muted);
+    margin-top: 6px;
+}
+
+.attendance-badge {
+    display: none;
+    align-items: center;
+    gap: 8px;
+    margin-top: 16px;
+    padding: 10px 20px;
+    background: var(--student-accent);
+    color: #fff;
+    border-radius: 50px;
+    font-weight: 700;
+    font-size: 0.95rem;
+    animation: pop-in 0.35s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+}
+
+.attendance-badge.show {
+    display: inline-flex;
+}
+
+@keyframes pop-in {
+    0% { transform: scale(0.5); opacity: 0; }
+    100% { transform: scale(1); opacity: 1; }
+}
+
+/* ---- Toast notification ---- */
+.toast {
+    position: fixed;
+    top: 20px;
+    left: 50%;
+    transform: translateX(-50%) translateY(-100px);
+    background: var(--card-bg);
+    padding: 12px 24px;
+    border-radius: 50px;
+    box-shadow: var(--shadow-lg);
+    font-weight: 600;
+    font-size: 0.9rem;
+    z-index: 1000;
+    transition: transform 0.35s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    pointer-events: none;
+}
+
+.toast.show {
+    transform: translateX(-50%) translateY(0);
+}
+
+.toast.toast-success {
+    color: var(--student-accent);
+}
+
+.toast.toast-info {
+    color: var(--admin-accent);
+}
+
+.toast.toast-error {
+    color: var(--danger);
+}
+
+/* ---- Panel visibility ---- */
+.panel { display: none; }
+.panel.active { display: block; }
+
+/* ---- Responsive ---- */
+@media (max-width: 480px) {
+    body {
+        padding: 16px 12px;
+    }
+    .card {
+        padding: 20px 16px;
+    }
+    .received-token {
+        font-size: 1.6rem;
+    }
+}

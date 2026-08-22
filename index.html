@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Ultrasonic Attendance</title>
+    <link rel="stylesheet" href="style.css">
+    <!-- ggwave WASM library (same CDN source as working v16) -->
+    <script type="text/javascript" src="https://cdn.jsdelivr.net/gh/ggerganov/ggwave@master/bindings/javascript/ggwave.js"></script>
+</head>
+<body>
+
+    <!-- Toast notification (positioned fixed, controlled by JS) -->
+    <div id="toast" class="toast"></div>
+
+    <!-- Header -->
+    <div class="header">
+        <h1>📡 Ultrasonic Attendance</h1>
+        <p>Phase 1 Prototype</p>
+    </div>
+
+    <!-- Profile Switcher -->
+    <div class="profile-switcher">
+        <button class="profile-btn active-admin" id="btn-profile-admin" onclick="switchProfile('admin')">
+            Admin
+        </button>
+        <button class="profile-btn" id="btn-profile-student" onclick="switchProfile('student')">
+            Student
+        </button>
+    </div>
+
+    <!-- Main Content -->
+    <div class="main">
+
+        <!-- ===== ADMIN PANEL ===== -->
+        <div class="panel active" id="panel-admin">
+
+            <div class="card">
+                <div class="card-title">Attendance Token</div>
+                <div class="form-group">
+                    <label for="tx-text">Code to broadcast</label>
+                    <input type="text" id="tx-text" placeholder="e.g. A7X9" maxlength="16">
+                </div>
+                <div class="form-group">
+                    <label for="tx-protocol">Protocol</label>
+                    <select id="tx-protocol">
+                        <option value="Ultrasound-Fast" selected>Ultrasound-Fast (inaudible)</option>
+                        <option value="Audible-Fast">Audible-Fast (debug)</option>
+                    </select>
+                </div>
+                <button class="btn btn-admin" id="btn-broadcast">Broadcast Sound</button>
+                <div class="status" id="broadcast-status"></div>
+            </div>
+
+        </div>
+
+        <!-- ===== STUDENT PANEL ===== -->
+        <div class="panel" id="panel-student">
+
+            <div class="card">
+                <div class="card-title">Listening for Attendance</div>
+                <button class="btn btn-student" id="btn-listen">Start Listening</button>
+                <div class="status" id="listen-status"></div>
+            </div>
+
+            <div class="card">
+                <div class="card-title">Received Signal</div>
+                <div class="received-box waiting" id="received-box">
+                    <span class="received-token" id="received-token">—</span>
+                    <span class="received-label" id="received-label">Waiting for signal…</span>
+                </div>
+                <div style="text-align:center; margin-top: 12px;">
+                    <span class="attendance-badge" id="attendance-badge">✓ Attendance Marked</span>
+                </div>
+            </div>
+
+        </div>
+
+    </div>
+
+    <!-- Application Logic -->
+    <script src="app.js?v=1"></script>
+</body>
+</html>

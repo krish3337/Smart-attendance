@@ -1,0 +1,10 @@
+# Local dev files
+cert.pem
+key.pem
+server.py
+__pycache__/
+*.pyc
+
+# OS
+.DS_Store
+Thumbs.db
