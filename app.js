@@ -151,16 +151,19 @@ document.getElementById('btn-broadcast').addEventListener('click', async () => {
                         : 4;
                 }
 
-                // Encode — volume 20 for classroom range (~5-8m)
-                const rawData = ggwaveModule.encode(ggwaveInstanceTx, text, protocolId, 20);
+                // Encode — volume from slider. Sweet spot is ~8-12:
+                // Higher = more speaker distortion = MORE audible harmonics
+                // Lower = less range but less audible.
+                const volume = parseInt(document.getElementById('tx-volume').value) || 10;
+                const rawData = ggwaveModule.encode(ggwaveInstanceTx, text, protocolId, volume);
 
                 // Copy to a new buffer (WASM memory can be invalidated)
                 const bufferCopy = new ArrayBuffer(rawData.byteLength);
                 new rawData.constructor(bufferCopy).set(rawData);
                 const floatData = new Float32Array(bufferCopy);
 
-                // 10ms fade-in/out to prevent speaker popping (from v16)
-                const fadeSamples = Math.floor(txAudioCtx.sampleRate * 0.01);
+                // 20ms fade-in/out to eliminate speaker pop/click artifacts
+                const fadeSamples = Math.floor(txAudioCtx.sampleRate * 0.02);
                 for (let i = 0; i < fadeSamples; i++) {
                     floatData[i] *= (i / fadeSamples);
                     floatData[floatData.length - 1 - i] *= (i / fadeSamples);

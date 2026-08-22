@@ -48,6 +48,10 @@
                         <option value="Ultrasound-Fast">Ultrasound-Fast (faster, shorter range)</option>
                     </select>
                 </div>
+                <div class="form-group">
+                    <label for="tx-volume">Volume: <span id="vol-label">10</span> <small style="color:#64748b">(lower = less audible, higher = more range)</small></label>
+                    <input type="range" id="tx-volume" min="1" max="25" value="10" style="width:100%" oninput="document.getElementById('vol-label').textContent=this.value">
+                </div>
                 <button class="btn btn-admin" id="btn-broadcast">Broadcast Sound</button>
                 <div class="status" id="broadcast-status"></div>
             </div>
