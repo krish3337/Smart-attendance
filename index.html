@@ -5,6 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
     <title>Ultrasonic Attendance</title>
     <link rel="stylesheet" href="style.css">
+    <!-- face-api.js for face recognition -->
+    <script src="https://cdn.jsdelivr.net/npm/face-api.js@0.22.2/dist/face-api.min.js"></script>
     <!-- ggwave WASM library -->
     <script type="text/javascript" src="https://cdn.jsdelivr.net/gh/ggerganov/ggwave@master/bindings/javascript/ggwave.js"></script>
 </head>
@@ -13,20 +15,33 @@
     <!-- Toast notification -->
     <div id="toast" class="toast"></div>
 
-    <!-- Biometric verification overlay -->
-    <div class="bio-overlay" id="bio-overlay">
-        <div class="bio-card">
-            <div class="bio-icon">🔐</div>
-            <h3>Verify Your Identity</h3>
-            <p>Use Face ID or fingerprint to mark attendance</p>
-            <div class="bio-status" id="bio-status">Waiting for verification…</div>
+    <!-- Face Verification Overlay -->
+    <div class="face-overlay" id="face-overlay">
+        <div class="face-card">
+            <div class="face-header">
+                <h3 id="face-overlay-title">Verify Your Identity</h3>
+                <p id="face-overlay-desc">Look at the camera</p>
+            </div>
+            <div class="face-video-wrap">
+                <video id="face-video" autoplay muted playsinline></video>
+                <canvas id="face-canvas"></canvas>
+                <div class="face-guide"></div>
+            </div>
+            <div class="face-status" id="face-status">Initializing camera…</div>
+            <button class="btn btn-outline btn-small" id="face-cancel-btn" onclick="cancelFaceVerification()">Cancel</button>
         </div>
     </div>
 
     <!-- Header -->
     <div class="header">
         <h1>📡 Ultrasonic Attendance</h1>
-        <p>Phase 2 Prototype</p>
+        <p>Phase 2 — Face Recognition</p>
+    </div>
+
+    <!-- Loading indicator for face models -->
+    <div class="model-loading" id="model-loading">
+        <div class="spinner"></div>
+        <span>Loading face recognition models…</span>
     </div>
 
     <!-- Profile Switcher -->
@@ -93,12 +108,11 @@
                                 <th>#</th>
                                 <th>Name</th>
                                 <th>Roll No.</th>
-                                <th>Registered</th>
                                 <th></th>
                             </tr>
                         </thead>
                         <tbody id="roster-body">
-                            <tr><td colspan="5" class="empty-state">No students added yet</td></tr>
+                            <tr><td colspan="4" class="empty-state">No students added yet</td></tr>
                         </tbody>
                     </table>
                 </div>
@@ -115,7 +129,7 @@
                                 <th>Roll No.</th>
                                 <th>Token</th>
                                 <th>Time</th>
-                                <th>Verified</th>
+                                <th>Face</th>
                             </tr>
                         </thead>
                         <tbody id="attendance-body">
@@ -135,8 +149,8 @@
 
             <!-- Registration Card (shown when not registered) -->
             <div class="card" id="card-register">
-                <div class="card-title">Register Your Device</div>
-                <p style="color:#64748b; font-size:0.85rem; margin-bottom:16px;">One-time setup — link your identity to this phone.</p>
+                <div class="card-title">Register Your Face</div>
+                <p style="color:#64748b; font-size:0.85rem; margin-bottom:16px;">One-time setup — your face data stays on this phone only.</p>
                 <div class="form-row">
                     <div class="form-group">
                         <label for="reg-name">Your Name</label>
@@ -147,7 +161,7 @@
                         <input type="text" id="reg-roll" placeholder="CS2301">
                     </div>
                 </div>
-                <button class="btn btn-student" id="btn-register" onclick="registerStudent()">Register with Biometric</button>
+                <button class="btn btn-student" id="btn-register" onclick="startFaceRegistration()">📸 Register Face</button>
                 <div class="status" id="reg-status"></div>
             </div>
 
@@ -162,6 +176,7 @@
                     </div>
                     <button class="reg-change" onclick="unregisterStudent()">Change</button>
                 </div>
+                <div style="font-size:0.8rem; color:#64748b; margin-top:8px;">✓ Face registered on this device</div>
             </div>
 
             <!-- Listen Card -->
@@ -188,6 +203,6 @@
     </div>
 
     <!-- Application Logic -->
-    <script src="app.js?v=2"></script>
+    <script src="app.js?v=3"></script>
 </body>
 </html>
