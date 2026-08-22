@@ -1,6 +1,6 @@
 // ============================================
 // Ultrasonic Attendance — Phase 2
-// Hardcoded profiles + Face Recognition + ggwave
+// Hardcoded profiles + IMPROVED Face Recognition + ggwave
 // ============================================
 
 // ---- Hardcoded Profiles ----
@@ -11,7 +11,6 @@ const PROFILES = [
     { roll: '3', name: 'krishhh',  password: '3', role: 'student' },
 ];
 
-// ---- Current logged-in user ----
 let currentUser = null;
 
 // ---- ggwave state ----
@@ -34,24 +33,51 @@ let faceResolve = null;
 let faceReject = null;
 
 // ============================================
-// Storage
+// FACE RECOGNITION CONFIG — tuned for accuracy
+// ============================================
+const FACE_CONFIG = {
+    // Registration: capture multiple descriptors for better matching
+    REG_CAPTURES: 5,         // Number of face captures during registration
+    REG_DELAY_MS: 600,       // Delay between captures (gives user time to shift slightly)
+    REG_TIMEOUT_MS: 20000,   // Max time for registration
+
+    // Verification: match against stored descriptors
+    VERIFY_TIMEOUT_MS: 12000, // Max time for verification
+    MATCH_THRESHOLD: 0.55,    // Distance threshold (lower = stricter). 0.55 is a good balance.
+    MIN_DETECT_SCORE: 0.5,    // Minimum face detection confidence
+
+    // Camera
+    CAM_WIDTH: 640,
+    CAM_HEIGHT: 480,
+
+    // Detection speed
+    DETECT_INTERVAL_MS: 150,  // How often to run face detection
+};
+
+// ============================================
+// Storage — stores MULTIPLE descriptors per student
 // ============================================
 const STORAGE_KEYS = {
     ATTENDANCE: 'ua_attendance',
-    FACE_PREFIX: 'ua_face_'  // keyed per student: ua_face_1, ua_face_2, etc.
+    FACE_PREFIX: 'ua_face_'
 };
 
 function getAttendance() { return JSON.parse(localStorage.getItem(STORAGE_KEYS.ATTENDANCE) || '[]'); }
 function saveAttendance(r) { localStorage.setItem(STORAGE_KEYS.ATTENDANCE, JSON.stringify(r)); }
 
-function getFaceDescriptor(roll) {
+// Store/retrieve ARRAY of descriptors (not just one)
+function getFaceDescriptors(roll) {
     const data = localStorage.getItem(STORAGE_KEYS.FACE_PREFIX + roll);
     if (!data) return null;
-    return new Float32Array(JSON.parse(data));
+    const arrays = JSON.parse(data);
+    return arrays.map(arr => new Float32Array(arr));
 }
-function saveFaceDescriptor(roll, descriptor) {
-    localStorage.setItem(STORAGE_KEYS.FACE_PREFIX + roll, JSON.stringify(Array.from(descriptor)));
+
+function saveFaceDescriptors(roll, descriptors) {
+    const arrays = descriptors.map(d => Array.from(d));
+    localStorage.setItem(STORAGE_KEYS.FACE_PREFIX + roll, JSON.stringify(arrays));
 }
+
 function clearFaceDescriptor(roll) {
     localStorage.removeItem(STORAGE_KEYS.FACE_PREFIX + roll);
 }
@@ -60,30 +86,38 @@ function clearFaceDescriptor(roll) {
 // Init
 // ============================================
 window.addEventListener('load', async () => {
-    // Load ggwave
     if (typeof ggwave_factory !== 'undefined') {
         ggwave_factory().then(m => {
             ggwaveModule = m;
             console.log("ggwave loaded.");
         }).catch(err => console.error("ggwave failed:", err));
     }
-
-    // Load face models
     await loadFaceModels();
 });
 
+// ============================================
+// Load face-api.js Models — using MORE ACCURATE models
+// ============================================
 async function loadFaceModels() {
     const el = document.getElementById('model-loading');
+
     try {
         const URL = 'https://cdn.jsdelivr.net/gh/justadudewhohacks/face-api.js@master/weights';
+
+        console.log("Loading face models (SSD + full landmarks + recognition)...");
+
         await Promise.all([
-            faceapi.nets.tinyFaceDetector.loadFromUri(URL),
-            faceapi.nets.faceLandmark68TinyNet.loadFromUri(URL),
-            faceapi.nets.faceRecognitionNet.loadFromUri(URL)
+            // SSD MobileNet v1 — MORE ACCURATE than TinyFaceDetector
+            faceapi.nets.ssdMobilenetv1.loadFromUri(URL),
+            // Full 68-point landmarks — MORE ACCURATE than tiny variant
+            faceapi.nets.faceLandmark68Net.loadFromUri(URL),
+            // Face recognition net — generates 128-d descriptor
+            faceapi.nets.faceRecognitionNet.loadFromUri(URL),
         ]);
+
         faceModelsLoaded = true;
         el.classList.add('hidden');
-        console.log("Face models loaded.");
+        console.log("Face models loaded (SSD + full landmarks).");
     } catch (err) {
         console.error("Face models failed:", err);
         el.innerHTML = '<span style="color:#ef4444">⚠ Face models failed — check internet</span>';
@@ -96,38 +130,24 @@ async function loadFaceModels() {
 function doLogin() {
     const roll = document.getElementById('login-roll').value.trim();
     const pass = document.getElementById('login-pass').value.trim();
-    const statusDiv = document.getElementById('login-status');
+    const stat = document.getElementById('login-status');
 
-    if (!roll || !pass) {
-        statusDiv.className = 'status error';
-        statusDiv.textContent = 'Enter roll number and password';
-        return;
-    }
+    if (!roll || !pass) { stat.className = 'status error'; stat.textContent = 'Enter roll number and password'; return; }
 
-    // Find matching profile
     const user = PROFILES.find(p => p.roll === roll && p.password === pass);
-
-    if (!user) {
-        statusDiv.className = 'status error';
-        statusDiv.textContent = 'Invalid roll number or password';
-        return;
-    }
+    if (!user) { stat.className = 'status error'; stat.textContent = 'Invalid credentials'; return; }
 
     currentUser = user;
-    statusDiv.textContent = '';
+    stat.textContent = '';
 
-    // Hide login, show logged-in view
     document.getElementById('login-screen').style.display = 'none';
-    const loggedInView = document.getElementById('logged-in-view');
-    loggedInView.style.display = 'flex';
+    document.getElementById('logged-in-view').style.display = 'flex';
 
-    // Set user bar
     document.getElementById('user-name').textContent = user.name;
     document.getElementById('user-role').textContent = user.role === 'admin' ? 'Professor' : 'Student — Roll #' + user.roll;
     document.getElementById('user-avatar').textContent = user.name.charAt(0).toUpperCase();
     document.getElementById('user-avatar').className = 'user-avatar ' + (user.role === 'admin' ? 'admin-avatar' : 'student-avatar');
 
-    // Show the right panel
     if (user.role === 'admin') {
         document.getElementById('panel-admin').classList.add('active');
         document.getElementById('panel-student').classList.remove('active');
@@ -146,20 +166,16 @@ function doLogin() {
 function doLogout() {
     if (isListening) stopListening();
     currentUser = null;
-
     document.getElementById('logged-in-view').style.display = 'none';
     document.getElementById('login-screen').style.display = 'block';
     document.getElementById('panel-admin').classList.remove('active');
     document.getElementById('panel-student').classList.remove('active');
     document.getElementById('login-roll').value = '';
     document.getElementById('login-pass').value = '';
-
-    // Reset student UI
     document.getElementById('received-token').textContent = '—';
     document.getElementById('received-label').textContent = 'Waiting for signal…';
     document.getElementById('received-box').className = 'received-box waiting';
     document.getElementById('attendance-badge').className = 'attendance-badge';
-
     showToast('Logged out', 'info');
 }
 
@@ -168,10 +184,10 @@ function doLogout() {
 // ============================================
 function generateToken() {
     const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-    let token = '';
-    for (let i = 0; i < 4; i++) token += chars.charAt(Math.floor(Math.random() * chars.length));
+    let t = '';
+    for (let i = 0; i < 4; i++) t += chars.charAt(Math.floor(Math.random() * chars.length));
     const el = document.getElementById('tx-text');
-    if (el) el.value = token;
+    if (el) el.value = t;
 }
 
 // ============================================
@@ -187,17 +203,13 @@ function showToast(msg, type = 'info') {
 }
 
 // ============================================
-// ADMIN — Roster (shows the 3 students)
+// ADMIN — Roster
 // ============================================
 function renderRoster() {
     const students = PROFILES.filter(p => p.role === 'student');
     document.getElementById('roster-count').textContent = students.length;
     document.getElementById('roster-body').innerHTML = students.map((s, i) => `
-        <tr>
-            <td>${i + 1}</td>
-            <td>${esc(s.name)}</td>
-            <td>${esc(s.roll)}</td>
-        </tr>
+        <tr><td>${i + 1}</td><td>${esc(s.name)}</td><td>${esc(s.roll)}</td></tr>
     `).join('');
 }
 
@@ -237,7 +249,7 @@ function clearAttendanceLog() {
 // ============================================
 function checkFaceRegistration() {
     if (!currentUser) return;
-    const hasFace = getFaceDescriptor(currentUser.roll) !== null;
+    const hasFace = getFaceDescriptors(currentUser.roll) !== null;
     document.getElementById('card-face-register').style.display = hasFace ? 'none' : 'block';
     document.getElementById('card-face-done').style.display = hasFace ? 'block' : 'none';
 }
@@ -253,7 +265,11 @@ function reRegisterFace() {
 async function startFaceCamera() {
     const video = document.getElementById('face-video');
     const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: 'user', width: { ideal: 320 }, height: { ideal: 320 } }
+        video: {
+            facingMode: 'user',
+            width: { ideal: FACE_CONFIG.CAM_WIDTH },
+            height: { ideal: FACE_CONFIG.CAM_HEIGHT }
+        }
     });
     video.srcObject = stream;
     faceStream = stream;
@@ -286,56 +302,104 @@ function cancelFaceVerification() {
 }
 
 // ============================================
-// Face Registration
+// Detect a single face — shared helper
+// ============================================
+async function detectFace(video) {
+    // Using SSD MobileNet v1 (more accurate than TinyFaceDetector)
+    const detection = await faceapi
+        .detectSingleFace(video, new faceapi.SsdMobilenetv1Options({
+            minConfidence: FACE_CONFIG.MIN_DETECT_SCORE
+        }))
+        .withFaceLandmarks()    // Full 68 landmarks (not tiny)
+        .withFaceDescriptor();  // 128-d descriptor
+
+    return detection || null;
+}
+
+// ============================================
+// IMPROVED Face Registration — captures MULTIPLE descriptors
 // ============================================
 async function startFaceRegistration() {
     if (!currentUser) return;
     if (!faceModelsLoaded) { showToast('Face models still loading…', 'info'); return; }
 
     const statusDiv = document.getElementById('reg-status');
-    showFaceOverlay('Register Your Face', 'Position your face in the circle');
+    showFaceOverlay('Register Your Face', 'Hold still — capturing multiple angles');
 
     try {
         await startFaceCamera();
+
         const video = document.getElementById('face-video');
         const faceStatusDiv = document.getElementById('face-status');
+        const videoWrap = document.querySelector('.face-video-wrap');
+
         faceStatusDiv.textContent = 'Looking for your face…';
 
-        let descriptor = null;
-        const start = Date.now();
+        const descriptors = [];
+        const startTime = Date.now();
+        let lastCaptureTime = 0;
 
-        while (!descriptor && (Date.now() - start) < 15000) {
-            const det = await faceapi
-                .detectSingleFace(video, new faceapi.TinyFaceDetectorOptions({ scoreThreshold: 0.5 }))
-                .withFaceLandmarks(true)
-                .withFaceDescriptor();
+        while (descriptors.length < FACE_CONFIG.REG_CAPTURES &&
+               (Date.now() - startTime) < FACE_CONFIG.REG_TIMEOUT_MS) {
 
-            if (det) {
-                descriptor = det.descriptor;
-                faceStatusDiv.textContent = '✓ Face captured!';
-                faceStatusDiv.style.color = '#10b981';
-                document.querySelector('.face-video-wrap').classList.add('match');
+            const detection = await detectFace(video);
+
+            if (detection) {
+                const now = Date.now();
+                // Only capture if enough time has passed (forces slight movement between captures)
+                if (now - lastCaptureTime > FACE_CONFIG.REG_DELAY_MS) {
+                    descriptors.push(detection.descriptor);
+                    lastCaptureTime = now;
+
+                    const count = descriptors.length;
+                    const total = FACE_CONFIG.REG_CAPTURES;
+                    faceStatusDiv.textContent = `✓ Captured ${count}/${total} — ${count < total ? 'move slightly…' : 'done!'}`;
+                    faceStatusDiv.style.color = '#10b981';
+                    videoWrap.classList.add('match');
+
+                    // Brief visual feedback
+                    if (count < total) {
+                        await sleep(200);
+                        videoWrap.classList.remove('match');
+                        faceStatusDiv.style.color = '';
+                    }
+                }
             } else {
-                faceStatusDiv.textContent = 'Move your face into the circle…';
-                await sleep(300);
+                faceStatusDiv.textContent = `Face not found… (${descriptors.length}/${FACE_CONFIG.REG_CAPTURES} captured)`;
+                faceStatusDiv.style.color = '';
+                videoWrap.classList.remove('match');
             }
+
+            await sleep(FACE_CONFIG.DETECT_INTERVAL_MS);
         }
 
-        if (!descriptor) {
-            faceStatusDiv.textContent = '✗ No face detected';
+        if (descriptors.length === 0) {
+            faceStatusDiv.textContent = '✗ No face detected. Try better lighting.';
             faceStatusDiv.style.color = '#ef4444';
-            await sleep(1500);
+            await sleep(2000);
             hideFaceOverlay();
             statusDiv.className = 'status error';
-            statusDiv.textContent = 'Try again';
+            statusDiv.textContent = 'Failed — try again with better lighting';
             return;
         }
 
-        saveFaceDescriptor(currentUser.roll, descriptor);
-        await sleep(1000);
+        if (descriptors.length < FACE_CONFIG.REG_CAPTURES) {
+            faceStatusDiv.textContent = `⚠ Only ${descriptors.length}/${FACE_CONFIG.REG_CAPTURES} captured — saving anyway`;
+            faceStatusDiv.style.color = '#f59e0b';
+        } else {
+            faceStatusDiv.textContent = `✓ ${FACE_CONFIG.REG_CAPTURES} captures saved!`;
+            faceStatusDiv.style.color = '#10b981';
+            videoWrap.classList.add('match');
+        }
+
+        // Save ALL descriptors
+        saveFaceDescriptors(currentUser.roll, descriptors);
+        console.log(`Saved ${descriptors.length} face descriptors for roll ${currentUser.roll}`);
+
+        await sleep(1200);
         hideFaceOverlay();
         checkFaceRegistration();
-        showToast('✓ Face registered!', 'success');
+        showToast(`✓ Face registered (${descriptors.length} captures)!`, 'success');
 
     } catch (err) {
         hideFaceOverlay();
@@ -347,7 +411,7 @@ async function startFaceRegistration() {
 }
 
 // ============================================
-// Face Verification
+// IMPROVED Face Verification — matches against BEST of stored descriptors
 // ============================================
 function verifyFace() {
     return new Promise(async (resolve, reject) => {
@@ -356,56 +420,75 @@ function verifyFace() {
 
         if (!currentUser) { resolve({ match: false }); return; }
 
-        const stored = getFaceDescriptor(currentUser.roll);
-        if (!stored) { resolve({ match: false, reason: 'no_face' }); return; }
-        if (!faceModelsLoaded) { resolve({ match: false, reason: 'no_models' }); return; }
+        const storedDescriptors = getFaceDescriptors(currentUser.roll);
+        if (!storedDescriptors || storedDescriptors.length === 0) {
+            resolve({ match: false, reason: 'no_face' });
+            return;
+        }
+        if (!faceModelsLoaded) {
+            resolve({ match: false, reason: 'no_models' });
+            return;
+        }
 
-        showFaceOverlay('Verify Your Identity', 'Look at the camera to mark attendance');
+        showFaceOverlay('Verify Your Identity', 'Look at the camera');
 
         try {
             await startFaceCamera();
+
             const video = document.getElementById('face-video');
             const faceStatusDiv = document.getElementById('face-status');
+            const videoWrap = document.querySelector('.face-video-wrap');
             faceStatusDiv.textContent = 'Scanning your face…';
 
-            const start = Date.now();
+            const startTime = Date.now();
+            let bestDistance = Infinity;
             let matched = false;
 
-            while (!matched && (Date.now() - start) < 10000) {
-                const det = await faceapi
-                    .detectSingleFace(video, new faceapi.TinyFaceDetectorOptions({ scoreThreshold: 0.5 }))
-                    .withFaceLandmarks(true)
-                    .withFaceDescriptor();
+            while (!matched && (Date.now() - startTime) < FACE_CONFIG.VERIFY_TIMEOUT_MS) {
+                const detection = await detectFace(video);
 
-                if (det) {
-                    const distance = faceapi.euclideanDistance(det.descriptor, stored);
-                    console.log('Face distance:', distance);
+                if (detection) {
+                    // Compare against ALL stored descriptors, take the BEST match
+                    let minDist = Infinity;
+                    for (const stored of storedDescriptors) {
+                        const dist = faceapi.euclideanDistance(detection.descriptor, stored);
+                        if (dist < minDist) minDist = dist;
+                    }
 
-                    if (distance < 0.6) {
+                    bestDistance = Math.min(bestDistance, minDist);
+                    const confidence = Math.max(0, Math.round((1 - minDist) * 100));
+
+                    console.log(`Face distance: ${minDist.toFixed(3)}, best: ${bestDistance.toFixed(3)}, confidence: ${confidence}%`);
+
+                    if (minDist < FACE_CONFIG.MATCH_THRESHOLD) {
                         matched = true;
-                        faceStatusDiv.textContent = '✓ Face matched!';
+                        faceStatusDiv.textContent = `✓ Face matched! (${confidence}% confidence)`;
                         faceStatusDiv.style.color = '#10b981';
-                        document.querySelector('.face-video-wrap').classList.add('match');
+                        videoWrap.classList.add('match');
                     } else {
-                        faceStatusDiv.textContent = `Verifying… (${Math.round((1 - distance) * 100)}%)`;
+                        faceStatusDiv.textContent = `Verifying… ${confidence}% match`;
+                        faceStatusDiv.style.color = confidence > 40 ? '#f59e0b' : '';
                     }
                 } else {
                     faceStatusDiv.textContent = 'Looking for face…';
+                    faceStatusDiv.style.color = '';
                 }
-                await sleep(300);
+
+                await sleep(FACE_CONFIG.DETECT_INTERVAL_MS);
             }
 
             if (matched) {
                 await sleep(1000);
                 hideFaceOverlay();
-                resolve({ match: true });
+                resolve({ match: true, distance: bestDistance });
             } else {
-                faceStatusDiv.textContent = '✗ Face not matched';
+                const confidence = Math.max(0, Math.round((1 - bestDistance) * 100));
+                faceStatusDiv.textContent = `✗ Not matched (best: ${confidence}%)`;
                 faceStatusDiv.style.color = '#ef4444';
-                document.querySelector('.face-video-wrap').classList.add('no-match');
-                await sleep(1500);
+                videoWrap.classList.add('no-match');
+                await sleep(2000);
                 hideFaceOverlay();
-                resolve({ match: false, reason: 'no_match' });
+                resolve({ match: false, reason: 'no_match', distance: bestDistance });
             }
         } catch (err) {
             hideFaceOverlay();
@@ -485,7 +568,7 @@ document.getElementById('btn-listen').addEventListener('click', async () => {
     if (!ggwaveModule) { showToast("Audio engine loading…", "info"); return; }
     if (!currentUser) { showToast("Login first", "error"); return; }
 
-    if (!getFaceDescriptor(currentUser.roll)) {
+    if (!getFaceDescriptors(currentUser.roll)) {
         showToast("Register your face first", "error");
         return;
     }
