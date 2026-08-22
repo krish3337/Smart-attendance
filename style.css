@@ -1,5 +1,5 @@
 /* ============================================
-   Ultrasonic Attendance — Phase 1 Stylesheet
+   Ultrasonic Attendance — Phase 2 Stylesheet
    ============================================ */
 
 :root {
@@ -10,9 +10,13 @@
     --border: #e2e8f0;
     --admin-accent: #3b82f6;
     --admin-accent-hover: #2563eb;
+    --admin-accent-light: #eff6ff;
     --student-accent: #10b981;
     --student-accent-hover: #059669;
+    --student-accent-light: #ecfdf5;
     --danger: #ef4444;
+    --danger-light: #fef2f2;
+    --warning: #f59e0b;
     --radius: 14px;
     --radius-sm: 8px;
     --shadow: 0 1px 3px rgba(0,0,0,0.06), 0 1px 2px rgba(0,0,0,0.04);
@@ -93,7 +97,7 @@ body {
 /* ---- Main container ---- */
 .main {
     width: 100%;
-    max-width: 440px;
+    max-width: 500px;
 }
 
 /* ---- Cards ---- */
@@ -145,6 +149,15 @@ select:focus {
     margin-bottom: 16px;
 }
 
+.form-row {
+    display: flex;
+    gap: 12px;
+}
+
+.form-row .form-group {
+    flex: 1;
+}
+
 /* ---- Buttons ---- */
 .btn {
     display: block;
@@ -191,6 +204,33 @@ select:focus {
     background: #dc2626;
 }
 
+.btn-small {
+    display: inline-block;
+    width: auto;
+    padding: 6px 14px;
+    font-size: 0.8rem;
+    border-radius: 6px;
+}
+
+.btn-danger {
+    background: var(--danger);
+    color: #fff;
+}
+
+.btn-danger:hover {
+    background: #dc2626;
+}
+
+.btn-outline {
+    background: transparent;
+    border: 1.5px solid var(--border);
+    color: var(--text);
+}
+
+.btn-outline:hover {
+    background: var(--bg);
+}
+
 /* ---- Status messages ---- */
 .status {
     text-align: center;
@@ -204,6 +244,70 @@ select:focus {
 .status.info { color: var(--admin-accent); }
 .status.success { color: var(--student-accent); }
 .status.error { color: var(--danger); }
+
+/* ---- Tables ---- */
+.table-wrap {
+    overflow-x: auto;
+    margin-top: 12px;
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.85rem;
+}
+
+thead th {
+    text-align: left;
+    padding: 10px 12px;
+    background: var(--bg);
+    color: var(--text-muted);
+    font-weight: 600;
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    border-bottom: 2px solid var(--border);
+}
+
+tbody td {
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border);
+    vertical-align: middle;
+}
+
+tbody tr:last-child td {
+    border-bottom: none;
+}
+
+tbody tr:hover {
+    background: #f8fafc;
+}
+
+.empty-state {
+    text-align: center;
+    padding: 24px;
+    color: var(--text-muted);
+    font-size: 0.85rem;
+}
+
+/* ---- Student count badge ---- */
+.badge {
+    display: inline-block;
+    padding: 2px 10px;
+    border-radius: 50px;
+    font-size: 0.75rem;
+    font-weight: 700;
+}
+
+.badge-blue {
+    background: var(--admin-accent-light);
+    color: var(--admin-accent);
+}
+
+.badge-green {
+    background: var(--student-accent-light);
+    color: var(--student-accent);
+}
 
 /* ---- Received message display ---- */
 .received-box {
@@ -265,6 +369,104 @@ select:focus {
     100% { transform: scale(1); opacity: 1; }
 }
 
+/* ---- Biometric overlay ---- */
+.bio-overlay {
+    display: none;
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    background: rgba(0,0,0,0.5);
+    z-index: 100;
+    align-items: center;
+    justify-content: center;
+    backdrop-filter: blur(4px);
+}
+
+.bio-overlay.show {
+    display: flex;
+}
+
+.bio-card {
+    background: var(--card-bg);
+    border-radius: 20px;
+    padding: 32px;
+    text-align: center;
+    max-width: 320px;
+    width: 90%;
+    box-shadow: var(--shadow-lg);
+    animation: pop-in 0.3s ease;
+}
+
+.bio-icon {
+    font-size: 3rem;
+    margin-bottom: 12px;
+}
+
+.bio-card h3 {
+    font-size: 1.1rem;
+    margin-bottom: 6px;
+}
+
+.bio-card p {
+    color: var(--text-muted);
+    font-size: 0.85rem;
+    margin-bottom: 20px;
+}
+
+.bio-status {
+    font-weight: 700;
+    font-size: 0.9rem;
+    min-height: 24px;
+}
+
+/* ---- Registration card ---- */
+.reg-info {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 14px;
+    background: var(--student-accent-light);
+    border-radius: var(--radius-sm);
+    margin-bottom: 16px;
+}
+
+.reg-info .reg-avatar {
+    width: 40px;
+    height: 40px;
+    border-radius: 50%;
+    background: var(--student-accent);
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: 700;
+    font-size: 1rem;
+    flex-shrink: 0;
+}
+
+.reg-info .reg-details {
+    flex: 1;
+}
+
+.reg-info .reg-name {
+    font-weight: 700;
+    font-size: 0.95rem;
+}
+
+.reg-info .reg-roll {
+    color: var(--text-muted);
+    font-size: 0.8rem;
+}
+
+.reg-change {
+    font-size: 0.75rem;
+    color: var(--danger);
+    cursor: pointer;
+    text-decoration: underline;
+    border: none;
+    background: none;
+    padding: 0;
+}
+
 /* ---- Toast notification ---- */
 .toast {
     position: fixed;
@@ -286,21 +488,20 @@ select:focus {
     transform: translateX(-50%) translateY(0);
 }
 
-.toast.toast-success {
-    color: var(--student-accent);
-}
-
-.toast.toast-info {
-    color: var(--admin-accent);
-}
-
-.toast.toast-error {
-    color: var(--danger);
-}
+.toast.toast-success { color: var(--student-accent); }
+.toast.toast-info { color: var(--admin-accent); }
+.toast.toast-error { color: var(--danger); }
 
 /* ---- Panel visibility ---- */
 .panel { display: none; }
 .panel.active { display: block; }
+
+/* ---- Section divider ---- */
+.divider {
+    height: 1px;
+    background: var(--border);
+    margin: 16px 0;
+}
 
 /* ---- Responsive ---- */
 @media (max-width: 480px) {
@@ -312,5 +513,9 @@ select:focus {
     }
     .received-token {
         font-size: 1.6rem;
+    }
+    .form-row {
+        flex-direction: column;
+        gap: 0;
     }
 }

@@ -1,6 +1,7 @@
 // ============================================
-// Ultrasonic Attendance — Phase 1 App Logic
-// Ported from working v16 ggwave hardware test
+// Ultrasonic Attendance — Phase 2 App Logic
+// ggwave + WebAuthn Biometric + Student Management
+// Storage: localStorage (swap to Firebase in Phase 3)
 // ============================================
 
 // ---- ggwave state ----
@@ -8,7 +9,7 @@ let ggwaveModule = null;
 let ggwaveInstanceTx = null;
 let ggwaveInstanceRx = null;
 
-// ---- Audio contexts (created on first user interaction) ----
+// ---- Audio contexts ----
 let txAudioCtx = null;
 let rxAudioCtx = null;
 
@@ -19,9 +20,10 @@ let rxProcessor = null;
 let rxSource = null;
 
 // ============================================
-// Initialize ggwave WASM module on page load
+// Initialize on page load
 // ============================================
 window.addEventListener('load', () => {
+    // Load ggwave WASM
     if (typeof ggwave_factory !== 'undefined') {
         ggwave_factory().then(function(module) {
             ggwaveModule = module;
@@ -35,9 +37,58 @@ window.addEventListener('load', () => {
         showToast("Audio engine failed to load", "error");
     }
 
-    // Generate a random attendance token on load
+    // Generate attendance token
     generateToken();
+
+    // Load admin data
+    renderRoster();
+    renderAttendanceLog();
+
+    // Check student registration
+    checkRegistration();
 });
+
+// ============================================
+// Storage Helpers (localStorage — easy to swap to Firebase later)
+// ============================================
+const STORAGE_KEYS = {
+    STUDENTS: 'ua_students',
+    ATTENDANCE: 'ua_attendance',
+    REGISTRATION: 'ua_my_registration',
+    CREDENTIAL: 'ua_my_credential'
+};
+
+function getStudents() {
+    return JSON.parse(localStorage.getItem(STORAGE_KEYS.STUDENTS) || '[]');
+}
+
+function saveStudents(students) {
+    localStorage.setItem(STORAGE_KEYS.STUDENTS, JSON.stringify(students));
+}
+
+function getAttendance() {
+    return JSON.parse(localStorage.getItem(STORAGE_KEYS.ATTENDANCE) || '[]');
+}
+
+function saveAttendance(records) {
+    localStorage.setItem(STORAGE_KEYS.ATTENDANCE, JSON.stringify(records));
+}
+
+function getMyRegistration() {
+    return JSON.parse(localStorage.getItem(STORAGE_KEYS.REGISTRATION) || 'null');
+}
+
+function saveMyRegistration(reg) {
+    localStorage.setItem(STORAGE_KEYS.REGISTRATION, JSON.stringify(reg));
+}
+
+function getMyCredential() {
+    return JSON.parse(localStorage.getItem(STORAGE_KEYS.CREDENTIAL) || 'null');
+}
+
+function saveMyCredential(cred) {
+    localStorage.setItem(STORAGE_KEYS.CREDENTIAL, JSON.stringify(cred));
+}
 
 // ============================================
 // Profile Switching
@@ -53,16 +104,15 @@ function switchProfile(profile) {
         studentBtn.className = 'profile-btn';
         adminPanel.classList.add('active');
         studentPanel.classList.remove('active');
-
-        // Stop listening if switching away from student
-        if (isListening) {
-            stopListening();
-        }
+        if (isListening) stopListening();
+        renderRoster();
+        renderAttendanceLog();
     } else {
         studentBtn.className = 'profile-btn active-student';
         adminBtn.className = 'profile-btn';
         studentPanel.classList.add('active');
         adminPanel.classList.remove('active');
+        checkRegistration();
     }
 }
 
@@ -70,7 +120,7 @@ function switchProfile(profile) {
 // Token Generator
 // ============================================
 function generateToken() {
-    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // no ambiguous chars (0/O, 1/I)
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
     let token = '';
     for (let i = 0; i < 4; i++) {
         token += chars.charAt(Math.floor(Math.random() * chars.length));
@@ -80,7 +130,7 @@ function generateToken() {
 }
 
 // ============================================
-// Toast Notification (replaces alert())
+// Toast Notification
 // ============================================
 let toastTimer = null;
 
@@ -88,11 +138,312 @@ function showToast(message, type = 'info') {
     const toast = document.getElementById('toast');
     toast.textContent = message;
     toast.className = 'toast toast-' + type + ' show';
-
     if (toastTimer) clearTimeout(toastTimer);
     toastTimer = setTimeout(() => {
         toast.classList.remove('show');
     }, 3000);
+}
+
+// ============================================
+// ADMIN — Student Management
+// ============================================
+function addStudent() {
+    const nameInput = document.getElementById('student-name');
+    const rollInput = document.getElementById('student-roll');
+    const name = nameInput.value.trim();
+    const roll = rollInput.value.trim();
+
+    if (!name || !roll) {
+        showToast('Enter both name and roll number', 'error');
+        return;
+    }
+
+    const students = getStudents();
+
+    // Check for duplicate roll number
+    if (students.some(s => s.roll.toLowerCase() === roll.toLowerCase())) {
+        showToast('Roll number already exists', 'error');
+        return;
+    }
+
+    students.push({
+        id: Date.now().toString(),
+        name: name,
+        roll: roll,
+        addedAt: new Date().toISOString()
+    });
+
+    saveStudents(students);
+    nameInput.value = '';
+    rollInput.value = '';
+    renderRoster();
+    showToast('Student added ✓', 'success');
+}
+
+function deleteStudent(id) {
+    let students = getStudents();
+    students = students.filter(s => s.id !== id);
+    saveStudents(students);
+    renderRoster();
+    showToast('Student removed', 'info');
+}
+
+function renderRoster() {
+    const students = getStudents();
+    const tbody = document.getElementById('roster-body');
+    const countBadge = document.getElementById('roster-count');
+
+    countBadge.textContent = students.length;
+
+    if (students.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" class="empty-state">No students added yet</td></tr>';
+        return;
+    }
+
+    tbody.innerHTML = students.map((s, i) => `
+        <tr>
+            <td>${i + 1}</td>
+            <td>${escapeHtml(s.name)}</td>
+            <td>${escapeHtml(s.roll)}</td>
+            <td>${s.addedAt ? new Date(s.addedAt).toLocaleDateString() : '—'}</td>
+            <td><button class="btn btn-danger btn-small" onclick="deleteStudent('${s.id}')">Delete</button></td>
+        </tr>
+    `).join('');
+}
+
+// ============================================
+// ADMIN — Attendance Log
+// ============================================
+function renderAttendanceLog() {
+    const records = getAttendance();
+    const tbody = document.getElementById('attendance-body');
+    const countBadge = document.getElementById('attendance-count');
+
+    // Filter today's records
+    const today = new Date().toDateString();
+    const todayRecords = records.filter(r => new Date(r.timestamp).toDateString() === today);
+
+    countBadge.textContent = todayRecords.length;
+
+    if (todayRecords.length === 0) {
+        tbody.innerHTML = '<tr><td colspan="5" class="empty-state">No attendance records yet</td></tr>';
+        return;
+    }
+
+    tbody.innerHTML = todayRecords.map(r => `
+        <tr>
+            <td>${escapeHtml(r.name)}</td>
+            <td>${escapeHtml(r.roll)}</td>
+            <td><strong>${escapeHtml(r.token)}</strong></td>
+            <td>${new Date(r.timestamp).toLocaleTimeString()}</td>
+            <td>${r.verified ? '✅' : '❌'}</td>
+        </tr>
+    `).join('');
+}
+
+function clearAttendanceLog() {
+    const records = getAttendance();
+    const today = new Date().toDateString();
+    // Keep records from other days, clear today's
+    const filtered = records.filter(r => new Date(r.timestamp).toDateString() !== today);
+    saveAttendance(filtered);
+    renderAttendanceLog();
+    showToast('Today\'s log cleared', 'info');
+}
+
+// ============================================
+// STUDENT — Registration
+// ============================================
+function checkRegistration() {
+    const reg = getMyRegistration();
+    const registerCard = document.getElementById('card-register');
+    const registeredCard = document.getElementById('card-registered');
+
+    if (reg) {
+        registerCard.style.display = 'none';
+        registeredCard.style.display = 'block';
+        document.getElementById('reg-display-name').textContent = reg.name;
+        document.getElementById('reg-display-roll').textContent = reg.roll;
+        document.getElementById('reg-avatar').textContent = reg.name.charAt(0).toUpperCase();
+    } else {
+        registerCard.style.display = 'block';
+        registeredCard.style.display = 'none';
+    }
+}
+
+async function registerStudent() {
+    const nameInput = document.getElementById('reg-name');
+    const rollInput = document.getElementById('reg-roll');
+    const statusDiv = document.getElementById('reg-status');
+    const name = nameInput.value.trim();
+    const roll = rollInput.value.trim();
+
+    if (!name || !roll) {
+        showToast('Enter your name and roll number', 'error');
+        return;
+    }
+
+    statusDiv.className = 'status info';
+    statusDiv.textContent = 'Requesting biometric…';
+
+    try {
+        // Try WebAuthn registration
+        const credential = await createWebAuthnCredential(name, roll);
+
+        // Save registration locally
+        saveMyRegistration({ name, roll, registeredAt: new Date().toISOString() });
+        saveMyCredential(credential);
+
+        checkRegistration();
+        showToast('✓ Registered successfully!', 'success');
+        statusDiv.className = 'status success';
+        statusDiv.textContent = 'Registration complete!';
+    } catch (err) {
+        console.error('Registration error:', err);
+
+        if (err.name === 'NotAllowedError') {
+            // User cancelled biometric — fall back to simple registration
+            saveMyRegistration({ name, roll, registeredAt: new Date().toISOString() });
+            saveMyCredential({ type: 'simple', verified: true });
+
+            checkRegistration();
+            showToast('✓ Registered (without biometric)', 'info');
+            statusDiv.className = 'status info';
+            statusDiv.textContent = 'Registered without biometric';
+        } else if (err.name === 'NotSupportedError' || err.message.includes('not supported')) {
+            // WebAuthn not supported — register without biometric
+            saveMyRegistration({ name, roll, registeredAt: new Date().toISOString() });
+            saveMyCredential({ type: 'simple', verified: true });
+
+            checkRegistration();
+            showToast('✓ Registered (biometric not available)', 'info');
+            statusDiv.className = 'status info';
+            statusDiv.textContent = 'Biometric not available on this device';
+        } else {
+            statusDiv.className = 'status error';
+            statusDiv.textContent = 'Error: ' + err.message;
+            showToast('Registration failed', 'error');
+        }
+    }
+}
+
+function unregisterStudent() {
+    localStorage.removeItem(STORAGE_KEYS.REGISTRATION);
+    localStorage.removeItem(STORAGE_KEYS.CREDENTIAL);
+    checkRegistration();
+    showToast('Registration cleared', 'info');
+}
+
+// ============================================
+// WebAuthn — Biometric Helpers
+// ============================================
+
+// Check if WebAuthn is available
+function isWebAuthnAvailable() {
+    return window.PublicKeyCredential !== undefined &&
+           typeof window.PublicKeyCredential === 'function';
+}
+
+// Create a new credential (registration)
+async function createWebAuthnCredential(name, roll) {
+    if (!isWebAuthnAvailable()) {
+        throw new Error('WebAuthn not supported on this device');
+    }
+
+    // Generate a random user ID
+    const userId = new Uint8Array(16);
+    crypto.getRandomValues(userId);
+
+    // Generate a random challenge
+    const challenge = new Uint8Array(32);
+    crypto.getRandomValues(challenge);
+
+    const createOptions = {
+        publicKey: {
+            rp: {
+                name: "Ultrasonic Attendance",
+                id: window.location.hostname
+            },
+            user: {
+                id: userId,
+                name: roll,
+                displayName: name
+            },
+            challenge: challenge,
+            pubKeyCredParams: [
+                { alg: -7, type: "public-key" },   // ES256
+                { alg: -257, type: "public-key" }  // RS256
+            ],
+            authenticatorSelection: {
+                authenticatorAttachment: "platform",  // Use device's built-in biometric
+                userVerification: "required",          // MUST verify with biometric
+                residentKey: "preferred"
+            },
+            timeout: 60000,
+            attestation: "none"
+        }
+    };
+
+    const credential = await navigator.credentials.create(createOptions);
+
+    // Store the credential ID for later verification
+    return {
+        type: 'webauthn',
+        credentialId: arrayBufferToBase64(credential.rawId),
+        verified: true
+    };
+}
+
+// Verify identity using stored credential (authentication)
+async function verifyWebAuthn() {
+    const stored = getMyCredential();
+
+    if (!stored || stored.type !== 'webauthn') {
+        // No WebAuthn credential — skip biometric, just confirm
+        return true;
+    }
+
+    if (!isWebAuthnAvailable()) {
+        return true; // Graceful degradation
+    }
+
+    const challenge = new Uint8Array(32);
+    crypto.getRandomValues(challenge);
+
+    const getOptions = {
+        publicKey: {
+            challenge: challenge,
+            allowCredentials: [{
+                id: base64ToArrayBuffer(stored.credentialId),
+                type: "public-key",
+                transports: ["internal"]
+            }],
+            userVerification: "required",  // Force biometric
+            timeout: 60000
+        }
+    };
+
+    const assertion = await navigator.credentials.get(getOptions);
+    return assertion !== null;
+}
+
+// ArrayBuffer <-> Base64 helpers
+function arrayBufferToBase64(buffer) {
+    const bytes = new Uint8Array(buffer);
+    let binary = '';
+    for (let i = 0; i < bytes.byteLength; i++) {
+        binary += String.fromCharCode(bytes[i]);
+    }
+    return btoa(binary);
+}
+
+function base64ToArrayBuffer(base64) {
+    const binary = atob(base64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+        bytes[i] = binary.charCodeAt(i);
+    }
+    return bytes.buffer;
 }
 
 // ============================================
@@ -105,7 +456,6 @@ document.getElementById('btn-broadcast').addEventListener('click', async () => {
     }
 
     try {
-        // Create AudioContext on first user interaction (browser policy)
         if (!txAudioCtx) {
             const AudioContext = window.AudioContext || window.webkitAudioContext;
             txAudioCtx = new AudioContext();
@@ -129,18 +479,14 @@ document.getElementById('btn-broadcast').addEventListener('click', async () => {
         statusDiv.className = 'status info';
         statusDiv.textContent = 'Broadcasting…';
 
-        // Yield to browser so UI updates before encoding (can briefly block)
         setTimeout(() => {
             try {
-                // Initialize ggwave Tx instance if needed
                 if (!ggwaveInstanceTx) {
                     const parameters = ggwaveModule.getDefaultParameters();
                     ggwaveInstanceTx = ggwaveModule.init(parameters);
                 }
 
-                // Map protocol name to ggwave protocol ID
-                // Ultrasound-Normal (id 3) = slower but best range
-                // Ultrasound-Fast (id 4) = faster but shorter range
+                // Map protocol
                 let protocolId = ggwaveModule.ProtocolId
                     ? (ggwaveModule.ProtocolId.GGWAVE_PROTOCOL_ULTRASOUND_NORMAL || 3)
                     : 3;
@@ -151,25 +497,21 @@ document.getElementById('btn-broadcast').addEventListener('click', async () => {
                         : 4;
                 }
 
-                // Encode — volume from slider. Sweet spot is ~8-12:
-                // Higher = more speaker distortion = MORE audible harmonics
-                // Lower = less range but less audible.
+                // Volume from slider
                 const volume = parseInt(document.getElementById('tx-volume').value) || 10;
                 const rawData = ggwaveModule.encode(ggwaveInstanceTx, text, protocolId, volume);
 
-                // Copy to a new buffer (WASM memory can be invalidated)
                 const bufferCopy = new ArrayBuffer(rawData.byteLength);
                 new rawData.constructor(bufferCopy).set(rawData);
                 const floatData = new Float32Array(bufferCopy);
 
-                // 20ms fade-in/out to eliminate speaker pop/click artifacts
+                // 20ms fade-in/out
                 const fadeSamples = Math.floor(txAudioCtx.sampleRate * 0.02);
                 for (let i = 0; i < fadeSamples; i++) {
                     floatData[i] *= (i / fadeSamples);
                     floatData[floatData.length - 1 - i] *= (i / fadeSamples);
                 }
 
-                // Play the encoded waveform
                 const buffer = txAudioCtx.createBuffer(1, floatData.length, txAudioCtx.sampleRate);
                 buffer.getChannelData(0).set(floatData);
 
@@ -210,6 +552,13 @@ document.getElementById('btn-listen').addEventListener('click', async () => {
         return;
     }
 
+    // Check registration first
+    const reg = getMyRegistration();
+    if (!reg) {
+        showToast("Register your device first", "error");
+        return;
+    }
+
     if (isListening) {
         stopListening();
         return;
@@ -219,47 +568,31 @@ document.getElementById('btn-listen').addEventListener('click', async () => {
     const listenStatus = document.getElementById('listen-status');
 
     try {
-        console.log("Requesting microphone permissions...");
         const stream = await navigator.mediaDevices.getUserMedia({
             audio: {
-                // Disable all processing — critical for ultrasonic detection (from v16)
                 echoCancellation: false,
                 noiseSuppression: false,
                 autoGainControl: false
             }
         });
 
-        console.log("Microphone access granted.");
-
-        // Create AudioContext on first user interaction
         if (!rxAudioCtx) {
             const AudioContext = window.AudioContext || window.webkitAudioContext;
             rxAudioCtx = new AudioContext();
-            console.log("Receiver AudioContext initialized. Sample Rate:", rxAudioCtx.sampleRate);
         }
 
         if (rxAudioCtx.state === 'suspended') {
             await rxAudioCtx.resume();
         }
 
-        // Initialize ggwave Rx instance if needed
         if (!ggwaveInstanceRx) {
-            try {
-                const parameters = ggwaveModule.getDefaultParameters();
-                ggwaveInstanceRx = ggwaveModule.init(parameters);
-                console.log("ggwave instance initialized for Receiver.");
-            } catch (initErr) {
-                showToast("Receiver init failed: " + initErr.message, "error");
-                throw initErr;
-            }
+            const parameters = ggwaveModule.getDefaultParameters();
+            ggwaveInstanceRx = ggwaveModule.init(parameters);
         }
 
         const source = rxAudioCtx.createMediaStreamSource(stream);
-
-        // ScriptProcessorNode with 4096 buffer — proven reliable in v16
         const processor = rxAudioCtx.createScriptProcessor(4096, 1, 1);
 
-        // Mute output to prevent microphone feedback loop
         const gainNode = rxAudioCtx.createGain();
         gainNode.gain.value = 0;
 
@@ -269,8 +602,6 @@ document.getElementById('btn-listen').addEventListener('click', async () => {
 
         processor.onaudioprocess = function(e) {
             const inputData = e.inputBuffer.getChannelData(0);
-
-            // Pass Float32 bytes as Int8Array to ggwave decode (from v16)
             const bufferCopy = new ArrayBuffer(inputData.byteLength);
             new inputData.constructor(bufferCopy).set(inputData);
             const rawBytes = new Int8Array(bufferCopy);
@@ -280,11 +611,11 @@ document.getElementById('btn-listen').addEventListener('click', async () => {
             if (res && res.length > 0) {
                 const decodedText = new TextDecoder("utf-8").decode(res);
                 console.log("Attendance token received:", decodedText);
-                onAttendanceReceived(decodedText);
+                // Trigger biometric verification!
+                onTokenDetected(decodedText);
             }
         };
 
-        // Store refs for cleanup
         isListening = true;
         rxStream = stream;
         rxSource = source;
@@ -294,7 +625,6 @@ document.getElementById('btn-listen').addEventListener('click', async () => {
         listenBtn.className = 'btn btn-student-stop';
         listenStatus.className = 'status info';
         listenStatus.textContent = 'Listening for ultrasonic signal…';
-
         showToast('Microphone active — listening', 'info');
 
     } catch (err) {
@@ -305,20 +635,10 @@ document.getElementById('btn-listen').addEventListener('click', async () => {
     }
 });
 
-// ---- Stop listening & cleanup ----
 function stopListening() {
-    if (rxProcessor) {
-        rxProcessor.disconnect();
-        rxProcessor = null;
-    }
-    if (rxSource) {
-        rxSource.disconnect();
-        rxSource = null;
-    }
-    if (rxStream) {
-        rxStream.getTracks().forEach(track => track.stop());
-        rxStream = null;
-    }
+    if (rxProcessor) { rxProcessor.disconnect(); rxProcessor = null; }
+    if (rxSource) { rxSource.disconnect(); rxSource = null; }
+    if (rxStream) { rxStream.getTracks().forEach(t => t.stop()); rxStream = null; }
     isListening = false;
 
     const listenBtn = document.getElementById('btn-listen');
@@ -327,28 +647,119 @@ function stopListening() {
     listenBtn.className = 'btn btn-student';
     listenStatus.className = 'status';
     listenStatus.textContent = '';
-
-    console.log("Stopped listening.");
 }
 
-// ---- Handle successful attendance detection ----
-function onAttendanceReceived(token) {
+// ============================================
+// Attendance Flow: Sound Detected → Biometric → Save
+// ============================================
+let isVerifying = false; // Prevent multiple simultaneous verifications
+
+async function onTokenDetected(token) {
+    if (isVerifying) return; // Already verifying
+    isVerifying = true;
+
+    const reg = getMyRegistration();
+    if (!reg) {
+        isVerifying = false;
+        return;
+    }
+
+    const overlay = document.getElementById('bio-overlay');
+    const bioStatus = document.getElementById('bio-status');
+
+    // Show biometric overlay
+    overlay.classList.add('show');
+    bioStatus.textContent = 'Waiting for verification…';
+    bioStatus.style.color = '';
+
+    try {
+        // Trigger the phone's Face ID / Fingerprint
+        const verified = await verifyWebAuthn();
+
+        if (verified) {
+            bioStatus.textContent = '✓ Verified!';
+            bioStatus.style.color = '#10b981';
+
+            // Save attendance record
+            const record = {
+                name: reg.name,
+                roll: reg.roll,
+                token: token,
+                timestamp: new Date().toISOString(),
+                verified: true
+            };
+
+            const records = getAttendance();
+            records.push(record);
+            saveAttendance(records);
+
+            // Update UI
+            setTimeout(() => {
+                overlay.classList.remove('show');
+                onAttendanceMarked(token);
+            }, 1000);
+        }
+    } catch (err) {
+        console.error('Biometric verification error:', err);
+
+        if (err.name === 'NotAllowedError') {
+            bioStatus.textContent = '✗ Verification cancelled';
+            bioStatus.style.color = '#ef4444';
+            showToast('Verification cancelled', 'error');
+        } else {
+            // Biometric failed but still mark attendance (graceful fallback for prototype)
+            bioStatus.textContent = '⚠ Biometric unavailable — marking anyway';
+            bioStatus.style.color = '#f59e0b';
+
+            const record = {
+                name: reg.name,
+                roll: reg.roll,
+                token: token,
+                timestamp: new Date().toISOString(),
+                verified: false
+            };
+
+            const records = getAttendance();
+            records.push(record);
+            saveAttendance(records);
+
+            setTimeout(() => {
+                overlay.classList.remove('show');
+                onAttendanceMarked(token);
+            }, 1500);
+        }
+
+        setTimeout(() => {
+            overlay.classList.remove('show');
+        }, 2000);
+    }
+
+    isVerifying = false;
+}
+
+function onAttendanceMarked(token) {
     const tokenDisplay = document.getElementById('received-token');
     const labelDisplay = document.getElementById('received-label');
     const receivedBox = document.getElementById('received-box');
     const badge = document.getElementById('attendance-badge');
     const listenStatus = document.getElementById('listen-status');
 
-    // Update the display
     tokenDisplay.textContent = token;
-    labelDisplay.textContent = 'Token received at ' + new Date().toLocaleTimeString();
+    labelDisplay.textContent = 'Verified at ' + new Date().toLocaleTimeString();
     receivedBox.className = 'received-box detected';
-
-    // Show the attendance badge with animation
     badge.className = 'attendance-badge show';
 
     listenStatus.className = 'status success';
-    listenStatus.textContent = 'Signal detected ✓';
+    listenStatus.textContent = 'Attendance marked ✓';
 
     showToast('✓ Attendance marked!', 'success');
+}
+
+// ============================================
+// Utility
+// ============================================
+function escapeHtml(text) {
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
 }

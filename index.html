@@ -5,18 +5,28 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
     <title>Ultrasonic Attendance</title>
     <link rel="stylesheet" href="style.css">
-    <!-- ggwave WASM library (same CDN source as working v16) -->
+    <!-- ggwave WASM library -->
     <script type="text/javascript" src="https://cdn.jsdelivr.net/gh/ggerganov/ggwave@master/bindings/javascript/ggwave.js"></script>
 </head>
 <body>
 
-    <!-- Toast notification (positioned fixed, controlled by JS) -->
+    <!-- Toast notification -->
     <div id="toast" class="toast"></div>
+
+    <!-- Biometric verification overlay -->
+    <div class="bio-overlay" id="bio-overlay">
+        <div class="bio-card">
+            <div class="bio-icon">🔐</div>
+            <h3>Verify Your Identity</h3>
+            <p>Use Face ID or fingerprint to mark attendance</p>
+            <div class="bio-status" id="bio-status">Waiting for verification…</div>
+        </div>
+    </div>
 
     <!-- Header -->
     <div class="header">
         <h1>📡 Ultrasonic Attendance</h1>
-        <p>Phase 1 Prototype</p>
+        <p>Phase 2 Prototype</p>
     </div>
 
     <!-- Profile Switcher -->
@@ -35,8 +45,9 @@
         <!-- ===== ADMIN PANEL ===== -->
         <div class="panel active" id="panel-admin">
 
+            <!-- Broadcast Card -->
             <div class="card">
-                <div class="card-title">Attendance Token</div>
+                <div class="card-title">Broadcast Attendance Token</div>
                 <div class="form-group">
                     <label for="tx-text">Code to broadcast</label>
                     <input type="text" id="tx-text" placeholder="e.g. A7X9" maxlength="16">
@@ -56,17 +67,111 @@
                 <div class="status" id="broadcast-status"></div>
             </div>
 
+            <!-- Add Student Card -->
+            <div class="card">
+                <div class="card-title">Add Student</div>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="student-name">Name</label>
+                        <input type="text" id="student-name" placeholder="John Doe">
+                    </div>
+                    <div class="form-group">
+                        <label for="student-roll">Roll Number</label>
+                        <input type="text" id="student-roll" placeholder="CS2301">
+                    </div>
+                </div>
+                <button class="btn btn-admin btn-small" id="btn-add-student" onclick="addStudent()">+ Add Student</button>
+            </div>
+
+            <!-- Student Roster Card -->
+            <div class="card">
+                <div class="card-title">Student Roster <span class="badge badge-blue" id="roster-count">0</span></div>
+                <div class="table-wrap">
+                    <table id="roster-table">
+                        <thead>
+                            <tr>
+                                <th>#</th>
+                                <th>Name</th>
+                                <th>Roll No.</th>
+                                <th>Registered</th>
+                                <th></th>
+                            </tr>
+                        </thead>
+                        <tbody id="roster-body">
+                            <tr><td colspan="5" class="empty-state">No students added yet</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Attendance Log Card -->
+            <div class="card">
+                <div class="card-title">Today's Attendance <span class="badge badge-green" id="attendance-count">0</span></div>
+                <div class="table-wrap">
+                    <table id="attendance-table">
+                        <thead>
+                            <tr>
+                                <th>Name</th>
+                                <th>Roll No.</th>
+                                <th>Token</th>
+                                <th>Time</th>
+                                <th>Verified</th>
+                            </tr>
+                        </thead>
+                        <tbody id="attendance-body">
+                            <tr><td colspan="5" class="empty-state">No attendance records yet</td></tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div style="margin-top:12px; text-align:right;">
+                    <button class="btn btn-outline btn-small" onclick="clearAttendanceLog()">Clear Log</button>
+                </div>
+            </div>
+
         </div>
 
         <!-- ===== STUDENT PANEL ===== -->
         <div class="panel" id="panel-student">
 
+            <!-- Registration Card (shown when not registered) -->
+            <div class="card" id="card-register">
+                <div class="card-title">Register Your Device</div>
+                <p style="color:#64748b; font-size:0.85rem; margin-bottom:16px;">One-time setup — link your identity to this phone.</p>
+                <div class="form-row">
+                    <div class="form-group">
+                        <label for="reg-name">Your Name</label>
+                        <input type="text" id="reg-name" placeholder="John Doe">
+                    </div>
+                    <div class="form-group">
+                        <label for="reg-roll">Roll Number</label>
+                        <input type="text" id="reg-roll" placeholder="CS2301">
+                    </div>
+                </div>
+                <button class="btn btn-student" id="btn-register" onclick="registerStudent()">Register with Biometric</button>
+                <div class="status" id="reg-status"></div>
+            </div>
+
+            <!-- Registered Info (shown after registration) -->
+            <div class="card" id="card-registered" style="display:none;">
+                <div class="card-title">Your Profile</div>
+                <div class="reg-info">
+                    <div class="reg-avatar" id="reg-avatar">?</div>
+                    <div class="reg-details">
+                        <div class="reg-name" id="reg-display-name">—</div>
+                        <div class="reg-roll" id="reg-display-roll">—</div>
+                    </div>
+                    <button class="reg-change" onclick="unregisterStudent()">Change</button>
+                </div>
+            </div>
+
+            <!-- Listen Card -->
             <div class="card">
                 <div class="card-title">Listening for Attendance</div>
                 <button class="btn btn-student" id="btn-listen">Start Listening</button>
                 <div class="status" id="listen-status"></div>
             </div>
 
+            <!-- Received Signal Card -->
             <div class="card">
                 <div class="card-title">Received Signal</div>
                 <div class="received-box waiting" id="received-box">
@@ -83,6 +188,6 @@
     </div>
 
     <!-- Application Logic -->
-    <script src="app.js?v=1"></script>
+    <script src="app.js?v=2"></script>
 </body>
 </html>
