@@ -655,11 +655,16 @@ function stopListening() {
 let isVerifying = false; // Prevent multiple simultaneous verifications
 
 async function onTokenDetected(token) {
-    if (isVerifying) return; // Already verifying
+    if (isVerifying) {
+        console.log("Already verifying, skipping duplicate token:", token);
+        return;
+    }
     isVerifying = true;
+    console.log("Token detected:", token, "— starting verification flow");
 
     const reg = getMyRegistration();
     if (!reg) {
+        console.warn("No registration found, cannot mark attendance");
         isVerifying = false;
         return;
     }
@@ -672,72 +677,58 @@ async function onTokenDetected(token) {
     bioStatus.textContent = 'Waiting for verification…';
     bioStatus.style.color = '';
 
+    let verified = false;
+
     try {
         // Trigger the phone's Face ID / Fingerprint
-        const verified = await verifyWebAuthn();
+        console.log("Triggering WebAuthn verification...");
+        verified = await verifyWebAuthn();
+        console.log("WebAuthn result:", verified);
 
-        if (verified) {
-            bioStatus.textContent = '✓ Verified!';
-            bioStatus.style.color = '#10b981';
+        bioStatus.textContent = '✓ Verified!';
+        bioStatus.style.color = '#10b981';
 
-            // Save attendance record
-            const record = {
-                name: reg.name,
-                roll: reg.roll,
-                token: token,
-                timestamp: new Date().toISOString(),
-                verified: true
-            };
-
-            const records = getAttendance();
-            records.push(record);
-            saveAttendance(records);
-
-            // Update UI
-            setTimeout(() => {
-                overlay.classList.remove('show');
-                onAttendanceMarked(token);
-            }, 1000);
-        }
     } catch (err) {
-        console.error('Biometric verification error:', err);
+        console.error('Biometric verification error:', err.name, err.message);
 
         if (err.name === 'NotAllowedError') {
-            bioStatus.textContent = '✗ Verification cancelled';
-            bioStatus.style.color = '#ef4444';
-            showToast('Verification cancelled', 'error');
+            // User deliberately cancelled — still mark but as unverified
+            bioStatus.textContent = '⚠ Cancelled — marking as unverified';
+            bioStatus.style.color = '#f59e0b';
         } else {
-            // Biometric failed but still mark attendance (graceful fallback for prototype)
+            // Biometric unavailable or failed — mark as unverified
             bioStatus.textContent = '⚠ Biometric unavailable — marking anyway';
             bioStatus.style.color = '#f59e0b';
-
-            const record = {
-                name: reg.name,
-                roll: reg.roll,
-                token: token,
-                timestamp: new Date().toISOString(),
-                verified: false
-            };
-
-            const records = getAttendance();
-            records.push(record);
-            saveAttendance(records);
-
-            setTimeout(() => {
-                overlay.classList.remove('show');
-                onAttendanceMarked(token);
-            }, 1500);
         }
-
-        setTimeout(() => {
-            overlay.classList.remove('show');
-        }, 2000);
+        verified = false;
     }
 
+    // ALWAYS save attendance record (verified or not)
+    const record = {
+        name: reg.name,
+        roll: reg.roll,
+        token: token,
+        timestamp: new Date().toISOString(),
+        verified: verified
+    };
+
+    const records = getAttendance();
+    records.push(record);
+    saveAttendance(records);
+    console.log("Attendance saved:", record);
+
+    // Wait a moment so user sees the status, then update UI
+    await new Promise(resolve => setTimeout(resolve, 1200));
+
+    overlay.classList.remove('show');
+    onAttendanceMarked(token, verified);
+
+    // Reset AFTER everything is done
     isVerifying = false;
+    console.log("Verification flow complete, ready for next token");
 }
 
-function onAttendanceMarked(token) {
+function onAttendanceMarked(token, verified) {
     const tokenDisplay = document.getElementById('received-token');
     const labelDisplay = document.getElementById('received-label');
     const receivedBox = document.getElementById('received-box');
@@ -745,14 +736,15 @@ function onAttendanceMarked(token) {
     const listenStatus = document.getElementById('listen-status');
 
     tokenDisplay.textContent = token;
-    labelDisplay.textContent = 'Verified at ' + new Date().toLocaleTimeString();
+    labelDisplay.textContent = (verified ? 'Verified' : 'Unverified') + ' at ' + new Date().toLocaleTimeString();
     receivedBox.className = 'received-box detected';
     badge.className = 'attendance-badge show';
+    badge.textContent = verified ? '✓ Attendance Marked' : '⚠ Marked (unverified)';
 
     listenStatus.className = 'status success';
     listenStatus.textContent = 'Attendance marked ✓';
 
-    showToast('✓ Attendance marked!', 'success');
+    showToast(verified ? '✓ Attendance marked!' : '⚠ Attendance marked (unverified)', verified ? 'success' : 'info');
 }
 
 // ============================================
