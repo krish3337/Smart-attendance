@@ -42,6 +42,27 @@ body {
 .header h1 { font-size: 1.5rem; font-weight: 700; letter-spacing: -0.02em; }
 .header p { color: var(--text-muted); font-size: 0.875rem; margin-top: 4px; }
 
+/* ---- User Bar ---- */
+.user-bar {
+    display: flex; align-items: center; justify-content: space-between;
+    background: var(--card-bg); border-radius: 50px; padding: 8px 16px 8px 8px;
+    box-shadow: var(--shadow); margin-bottom: 24px; width: 100%; max-width: 500px;
+}
+
+.user-info { display: flex; align-items: center; gap: 10px; }
+
+.user-avatar {
+    width: 36px; height: 36px; border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 700; font-size: 0.9rem; color: #fff; flex-shrink: 0;
+}
+
+.user-avatar.admin-avatar { background: var(--admin-accent); }
+.user-avatar.student-avatar { background: var(--student-accent); }
+
+.user-name { font-weight: 700; font-size: 0.9rem; line-height: 1.2; }
+.user-role { font-size: 0.75rem; color: var(--text-muted); }
+
 /* ---- Model Loading Indicator ---- */
 .model-loading {
     display: flex;
