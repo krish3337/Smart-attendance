@@ -139,9 +139,11 @@ document.getElementById('btn-broadcast').addEventListener('click', async () => {
                 }
 
                 // Map protocol name to ggwave protocol ID
+                // Ultrasound-Normal (id 3) = slower but best range
+                // Ultrasound-Fast (id 4) = faster but shorter range
                 let protocolId = ggwaveModule.ProtocolId
-                    ? (ggwaveModule.ProtocolId.GGWAVE_PROTOCOL_AUDIBLE_FAST || 1)
-                    : 1;
+                    ? (ggwaveModule.ProtocolId.GGWAVE_PROTOCOL_ULTRASOUND_NORMAL || 3)
+                    : 3;
 
                 if (protocolName === 'Ultrasound-Fast') {
                     protocolId = ggwaveModule.ProtocolId
@@ -149,8 +151,8 @@ document.getElementById('btn-broadcast').addEventListener('click', async () => {
                         : 4;
                 }
 
-                // Encode — volume 5 to prevent cheap speaker distortion (proven in v16)
-                const rawData = ggwaveModule.encode(ggwaveInstanceTx, text, protocolId, 5);
+                // Encode — volume 20 for classroom range (~5-8m)
+                const rawData = ggwaveModule.encode(ggwaveInstanceTx, text, protocolId, 20);
 
                 // Copy to a new buffer (WASM memory can be invalidated)
                 const bufferCopy = new ArrayBuffer(rawData.byteLength);
