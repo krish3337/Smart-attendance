@@ -5,10 +5,14 @@
 
 // ---- Hardcoded Profiles ----
 const PROFILES = [
-    { roll: '1', name: 'prof',     password: '1', role: 'admin'   },
-    { roll: '1', name: 'krish',    password: '1', role: 'student' },
-    { roll: '2', name: 'krishh',   password: '2', role: 'student' },
-    { roll: '3', name: 'krishhh',  password: '3', role: 'student' },
+    { roll: 'p1', name: 'p1', password: 'p1', role: 'admin' },
+    { roll: 'p2', name: 'p2', password: 'p2', role: 'admin' },
+    { roll: 'p3', name: 'p3', password: 'p3', role: 'admin' },
+    { roll: 's1', name: 's1', password: 's1', role: 'student' },
+    { roll: 's2', name: 's2', password: 's2', role: 'student' },
+    { roll: 's3', name: 's3', password: 's3', role: 'student' },
+    { roll: 's4', name: 's4', password: 's4', role: 'student' },
+    { roll: 's5', name: 's5', password: 's5', role: 'student' },
 ];
 
 let currentUser = null;
@@ -557,8 +561,9 @@ document.getElementById('btn-broadcast').addEventListener('click', async () => {
             try {
                 if (!ggwaveInstanceTx) ggwaveInstanceTx = ggwaveModule.init(ggwaveModule.getDefaultParameters());
 
-                let pid = ggwaveModule.ProtocolId ? (ggwaveModule.ProtocolId.GGWAVE_PROTOCOL_ULTRASOUND_NORMAL || 3) : 3;
-                if (proto === 'Ultrasound-Fast') pid = ggwaveModule.ProtocolId ? (ggwaveModule.ProtocolId.GGWAVE_PROTOCOL_ULTRASOUND_FAST || 4) : 4;
+                let pid = ggwaveModule.ProtocolId ? (ggwaveModule.ProtocolId.GGWAVE_PROTOCOL_ULTRASOUND_FAST || 4) : 4;
+                if (proto === 'Ultrasound-Normal') pid = ggwaveModule.ProtocolId ? (ggwaveModule.ProtocolId.GGWAVE_PROTOCOL_ULTRASOUND_NORMAL || 3) : 3;
+                if (proto === 'Ultrasound-Fastest') pid = ggwaveModule.ProtocolId ? (ggwaveModule.ProtocolId.GGWAVE_PROTOCOL_ULTRASOUND_FASTEST || 5) : 5;
 
                 const vol = parseInt(document.getElementById('tx-volume').value) || 10;
                 const raw = ggwaveModule.encode(ggwaveInstanceTx, text, pid, vol);
@@ -595,7 +600,7 @@ document.getElementById('btn-broadcast').addEventListener('click', async () => {
 });
 
 // ============================================
-// STUDENT — Receiver
+// STUDENT — Receiver (with noise filtering)
 // ============================================
 document.getElementById('btn-listen').addEventListener('click', async () => {
     if (!ggwaveModule) { showToast("Audio engine loading…", "info"); return; }
@@ -613,19 +618,39 @@ document.getElementById('btn-listen').addEventListener('click', async () => {
 
     try {
         const stream = await navigator.mediaDevices.getUserMedia({
-            audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false }
+            audio: {
+                echoCancellation: false,
+                noiseSuppression: false,
+                autoGainControl: false,
+                // Request high sample rate for better ultrasonic capture
+                sampleRate: { ideal: 48000 }
+            }
         });
 
         if (!rxAudioCtx) rxAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
         if (rxAudioCtx.state === 'suspended') await rxAudioCtx.resume();
         if (!ggwaveInstanceRx) ggwaveInstanceRx = ggwaveModule.init(ggwaveModule.getDefaultParameters());
 
+        console.log("Rx sample rate:", rxAudioCtx.sampleRate);
+
         const source = rxAudioCtx.createMediaStreamSource(stream);
-        const processor = rxAudioCtx.createScriptProcessor(4096, 1, 1);
+
+        // HIGH-PASS FILTER at 10kHz — kills all low-frequency noise
+        // (voices, AC, fans, traffic, music) before it reaches the decoder.
+        // ggwave ultrasound operates at ~15-19kHz so this is safe.
+        const highPass = rxAudioCtx.createBiquadFilter();
+        highPass.type = 'highpass';
+        highPass.frequency.value = 10000;  // 10 kHz cutoff
+        highPass.Q.value = 0.7;            // Butterworth response (flat passband)
+
+        // Smaller buffer = faster detection (2048 vs 4096)
+        const processor = rxAudioCtx.createScriptProcessor(2048, 1, 1);
         const gain = rxAudioCtx.createGain();
         gain.gain.value = 0;
 
-        source.connect(processor);
+        // Chain: mic → high-pass filter → processor → silent output
+        source.connect(highPass);
+        highPass.connect(processor);
         processor.connect(gain);
         gain.connect(rxAudioCtx.destination);
 
