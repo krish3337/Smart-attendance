@@ -37,21 +37,22 @@ let faceReject = null;
 // ============================================
 const FACE_CONFIG = {
     // Registration: capture multiple descriptors for better matching
-    REG_CAPTURES: 5,         // Number of face captures during registration
-    REG_DELAY_MS: 600,       // Delay between captures (gives user time to shift slightly)
-    REG_TIMEOUT_MS: 20000,   // Max time for registration
+    REG_CAPTURES: 5,         
+    REG_DELAY_MS: 600,       
+    REG_TIMEOUT_MS: 20000,   
 
     // Verification: match against stored descriptors
-    VERIFY_TIMEOUT_MS: 12000, // Max time for verification
-    MATCH_THRESHOLD: 0.55,    // Distance threshold (lower = stricter). 0.55 is a good balance.
-    MIN_DETECT_SCORE: 0.5,    // Minimum face detection confidence
+    VERIFY_TIMEOUT_MS: 15000, // Increased time to allow for liveness check
+    MATCH_THRESHOLD: 0.50,    // STRICTER threshold (was 0.55) to prevent proxies/lookalikes
+    MIN_DETECT_SCORE: 0.5,    
+    
+    // Liveness Detection (Anti-Spoofing)
+    LIVENESS_SMILE_THRESHOLD: 0.75, // Requires a genuine smile to pass
 
     // Camera
     CAM_WIDTH: 640,
     CAM_HEIGHT: 480,
-
-    // Detection speed
-    DETECT_INTERVAL_MS: 150,  // How often to run face detection
+    DETECT_INTERVAL_MS: 150,  
 };
 
 // ============================================
@@ -65,7 +66,6 @@ const STORAGE_KEYS = {
 function getAttendance() { return JSON.parse(localStorage.getItem(STORAGE_KEYS.ATTENDANCE) || '[]'); }
 function saveAttendance(r) { localStorage.setItem(STORAGE_KEYS.ATTENDANCE, JSON.stringify(r)); }
 
-// Store/retrieve ARRAY of descriptors (not just one)
 function getFaceDescriptors(roll) {
     const data = localStorage.getItem(STORAGE_KEYS.FACE_PREFIX + roll);
     if (!data) return null;
@@ -96,28 +96,26 @@ window.addEventListener('load', async () => {
 });
 
 // ============================================
-// Load face-api.js Models — using MORE ACCURATE models
+// Load face-api.js Models
 // ============================================
 async function loadFaceModels() {
     const el = document.getElementById('model-loading');
 
     try {
         const URL = 'https://cdn.jsdelivr.net/gh/justadudewhohacks/face-api.js@master/weights';
-
-        console.log("Loading face models (SSD + full landmarks + recognition)...");
+        console.log("Loading face models (SSD + Landmarks + Rec + Expressions)...");
 
         await Promise.all([
-            // SSD MobileNet v1 — MORE ACCURATE than TinyFaceDetector
             faceapi.nets.ssdMobilenetv1.loadFromUri(URL),
-            // Full 68-point landmarks — MORE ACCURATE than tiny variant
             faceapi.nets.faceLandmark68Net.loadFromUri(URL),
-            // Face recognition net — generates 128-d descriptor
             faceapi.nets.faceRecognitionNet.loadFromUri(URL),
+            // NEW: Expression net for Liveness detection (anti-proxy)
+            faceapi.nets.faceExpressionNet.loadFromUri(URL)
         ]);
 
         faceModelsLoaded = true;
         el.classList.add('hidden');
-        console.log("Face models loaded (SSD + full landmarks).");
+        console.log("Face models loaded successfully.");
     } catch (err) {
         console.error("Face models failed:", err);
         el.innerHTML = '<span style="color:#ef4444">⚠ Face models failed — check internet</span>';
@@ -304,16 +302,18 @@ function cancelFaceVerification() {
 // ============================================
 // Detect a single face — shared helper
 // ============================================
-async function detectFace(video) {
-    // Using SSD MobileNet v1 (more accurate than TinyFaceDetector)
-    const detection = await faceapi
+async function detectFace(video, includeExpressions = false) {
+    let query = faceapi
         .detectSingleFace(video, new faceapi.SsdMobilenetv1Options({
             minConfidence: FACE_CONFIG.MIN_DETECT_SCORE
         }))
-        .withFaceLandmarks()    // Full 68 landmarks (not tiny)
-        .withFaceDescriptor();  // 128-d descriptor
-
-    return detection || null;
+        .withFaceLandmarks();    // Full 68 landmarks
+        
+    if (includeExpressions) {
+        query = query.withFaceExpressions();
+    }
+    
+    return await query.withFaceDescriptor();  // 128-d descriptor
 }
 
 // ============================================
@@ -411,7 +411,7 @@ async function startFaceRegistration() {
 }
 
 // ============================================
-// IMPROVED Face Verification — matches against BEST of stored descriptors
+// IMPROVED Face Verification with LIVENESS DETECTION
 // ============================================
 function verifyFace() {
     return new Promise(async (resolve, reject) => {
@@ -430,7 +430,7 @@ function verifyFace() {
             return;
         }
 
-        showFaceOverlay('Verify Your Identity', 'Look at the camera');
+        showFaceOverlay('Verify Identity', 'Look at the camera');
 
         try {
             await startFaceCamera();
@@ -442,32 +442,64 @@ function verifyFace() {
 
             const startTime = Date.now();
             let bestDistance = Infinity;
-            let matched = false;
-
-            while (!matched && (Date.now() - startTime) < FACE_CONFIG.VERIFY_TIMEOUT_MS) {
-                const detection = await detectFace(video);
+            
+            // State machine: 0 = Searching, 1 = Matched (Checking Liveness), 2 = Success
+            let phase = 0; 
+            
+            while (phase < 2 && (Date.now() - startTime) < FACE_CONFIG.VERIFY_TIMEOUT_MS) {
+                // In phase 1 (Liveness), we need expressions
+                const detection = await detectFace(video, phase === 1);
 
                 if (detection) {
-                    // Compare against ALL stored descriptors, take the BEST match
-                    let minDist = Infinity;
-                    for (const stored of storedDescriptors) {
-                        const dist = faceapi.euclideanDistance(detection.descriptor, stored);
-                        if (dist < minDist) minDist = dist;
-                    }
+                    if (phase === 0) {
+                        // PHASE 0: Match Face
+                        let minDist = Infinity;
+                        for (const stored of storedDescriptors) {
+                            const dist = faceapi.euclideanDistance(detection.descriptor, stored);
+                            if (dist < minDist) minDist = dist;
+                        }
 
-                    bestDistance = Math.min(bestDistance, minDist);
-                    const confidence = Math.max(0, Math.round((1 - minDist) * 100));
+                        bestDistance = Math.min(bestDistance, minDist);
+                        const confidence = Math.max(0, Math.round((1 - minDist) * 100));
 
-                    console.log(`Face distance: ${minDist.toFixed(3)}, best: ${bestDistance.toFixed(3)}, confidence: ${confidence}%`);
-
-                    if (minDist < FACE_CONFIG.MATCH_THRESHOLD) {
-                        matched = true;
-                        faceStatusDiv.textContent = `✓ Face matched! (${confidence}% confidence)`;
-                        faceStatusDiv.style.color = '#10b981';
-                        videoWrap.classList.add('match');
-                    } else {
-                        faceStatusDiv.textContent = `Verifying… ${confidence}% match`;
-                        faceStatusDiv.style.color = confidence > 40 ? '#f59e0b' : '';
+                        if (minDist < FACE_CONFIG.MATCH_THRESHOLD) {
+                            // Match found! Move to Liveness Phase
+                            phase = 1;
+                            faceStatusDiv.textContent = '✓ Matched! Now SMILE to prove you are real 😀';
+                            faceStatusDiv.style.color = '#3b82f6'; // Blue prompt for action
+                            videoWrap.classList.add('match');
+                        } else {
+                            faceStatusDiv.textContent = `Verifying… ${confidence}% match`;
+                            faceStatusDiv.style.color = confidence > 40 ? '#f59e0b' : '';
+                        }
+                    } else if (phase === 1) {
+                        // PHASE 1: Liveness Check (Smile)
+                        const happyScore = detection.expressions ? detection.expressions.happy : 0;
+                        console.log(`Liveness check - smile score: ${happyScore.toFixed(3)}`);
+                        
+                        if (happyScore > FACE_CONFIG.LIVENESS_SMILE_THRESHOLD) {
+                            // Liveness passed!
+                            phase = 2;
+                            faceStatusDiv.textContent = '✓ Liveness verified! 😀';
+                            faceStatusDiv.style.color = '#10b981'; // Green
+                        } else {
+                            // Still waiting for smile
+                            // Re-verify the face identity at the same time to ensure they didn't swap
+                            let minDist = Infinity;
+                            for (const stored of storedDescriptors) {
+                                const dist = faceapi.euclideanDistance(detection.descriptor, stored);
+                                if (dist < minDist) minDist = dist;
+                            }
+                            
+                            if (minDist > FACE_CONFIG.MATCH_THRESHOLD + 0.05) {
+                                // Face changed during liveness check! Fall back to phase 0.
+                                phase = 0;
+                                videoWrap.classList.remove('match');
+                                faceStatusDiv.style.color = '';
+                            } else {
+                                faceStatusDiv.textContent = 'Please SMILE to confirm attendance 😀';
+                            }
+                        }
                     }
                 } else {
                     faceStatusDiv.textContent = 'Looking for face…';
@@ -477,18 +509,19 @@ function verifyFace() {
                 await sleep(FACE_CONFIG.DETECT_INTERVAL_MS);
             }
 
-            if (matched) {
+            if (phase === 2) {
                 await sleep(1000);
                 hideFaceOverlay();
-                resolve({ match: true, distance: bestDistance });
+                resolve({ match: true, distance: bestDistance, liveness: true });
             } else {
-                const confidence = Math.max(0, Math.round((1 - bestDistance) * 100));
-                faceStatusDiv.textContent = `✗ Not matched (best: ${confidence}%)`;
+                const reason = phase === 1 ? 'Failed liveness check (did not smile)' : `Not matched (best: ${Math.max(0, Math.round((1 - bestDistance) * 100))}%)`;
+                faceStatusDiv.textContent = `✗ ${reason}`;
                 faceStatusDiv.style.color = '#ef4444';
+                videoWrap.classList.remove('match');
                 videoWrap.classList.add('no-match');
-                await sleep(2000);
+                await sleep(2500);
                 hideFaceOverlay();
-                resolve({ match: false, reason: 'no_match', distance: bestDistance });
+                resolve({ match: false, reason: 'no_match', distance: bestDistance, liveness: false });
             }
         } catch (err) {
             hideFaceOverlay();
@@ -533,7 +566,7 @@ document.getElementById('btn-broadcast').addEventListener('click', async () => {
                 new raw.constructor(buf).set(raw);
                 const floats = new Float32Array(buf);
 
-                const fade = Math.floor(txAudioCtx.sampleRate * 0.02);
+                const fade = Math.floor(txAudioCtx.sampleRate * 0.05); // 50ms anti-click envelope
                 for (let i = 0; i < fade; i++) {
                     floats[i] *= (i / fade);
                     floats[floats.length - 1 - i] *= (i / fade);
