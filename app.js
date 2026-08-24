@@ -544,7 +544,7 @@ document.getElementById('btn-broadcast').addEventListener('click', async () => {
     if (!ggwaveModule) { showToast("Audio engine loading…", "info"); return; }
 
     try {
-        if (!txAudioCtx) txAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        if (!txAudioCtx) txAudioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 48000 });
         if (txAudioCtx.state === 'suspended') await txAudioCtx.resume();
 
         const text = document.getElementById('tx-text').value.trim();
@@ -567,8 +567,10 @@ document.getElementById('btn-broadcast').addEventListener('click', async () => {
                     pid = parseInt(protoSelect.value) || 0;
                 }
                 
-                // Blast at high volume
-                const vol = 50; 
+                // CRITICAL FIX: Ultrasound at max volume causes the physical speaker cone to distort,
+                // creating audible lower-frequency harmonics (buzzing/whining). 
+                // We must lower the volume for ultrasound to keep it clean and silent.
+                const vol = (pid === 3) ? 12 : 50; 
 
                 const raw = ggwaveModule.encode(ggwaveInstanceTx, text, pid, vol);
                 const buf = new ArrayBuffer(raw.byteLength);
