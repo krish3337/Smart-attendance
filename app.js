@@ -583,17 +583,18 @@ document.getElementById('btn-broadcast').addEventListener('click', async () => {
                 src.buffer = abuf;
                 src.connect(txAudioCtx.destination);
                 
-                // Play EXACTLY ONCE (no looping) to test duration
-                src.loop = false;
-                
-                src.onended = () => {
+                // NEW: Loop the short sound continuously!
+                src.loop = true;
+                src.start(0);
+
+                // Stop the looping after 4 seconds (gives about ~12 rapid-fire chirps)
+                setTimeout(() => {
+                    try { src.stop(); } catch(e) {}
                     btn.disabled = false;
                     stat.className = 'status success';
                     stat.textContent = 'Broadcast complete ✓';
-                    showToast('Short chirp broadcasted!', 'success');
-                };
-                
-                src.start(0);
+                    showToast('Rapid burst broadcasted!', 'success');
+                }, 4000);
             } catch (err) {
                 btn.disabled = false;
                 stat.className = 'status error';
