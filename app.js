@@ -548,7 +548,6 @@ document.getElementById('btn-broadcast').addEventListener('click', async () => {
         if (txAudioCtx.state === 'suspended') await txAudioCtx.resume();
 
         const text = document.getElementById('tx-text').value.trim();
-        const proto = document.getElementById('tx-protocol').value;
         if (!text) { showToast("Enter a code", "error"); return; }
 
         const btn = document.getElementById('btn-broadcast');
@@ -561,13 +560,14 @@ document.getElementById('btn-broadcast').addEventListener('click', async () => {
             try {
                 if (!ggwaveInstanceTx) ggwaveInstanceTx = ggwaveModule.init(ggwaveModule.getDefaultParameters());
 
-                // Protocol IDs: AUDIBLE_NORMAL=0, AUDIBLE_FAST=1, AUDIBLE_FASTEST=2,
-                //               ULTRASOUND_NORMAL=3, ULTRASOUND_FAST=4, ULTRASOUND_FASTEST=5
-                let pid = 2; // Default: Audible-Fastest (max range)
-                if (proto === 'Audible-Fast') pid = 1;
-                if (proto === 'Ultrasound-Fast') pid = 4;
+                // Protocol ID 0: AUDIBLE_NORMAL
+                // This is the slowest, most robust protocol. It pushes maximum acoustic energy
+                // into the room and can be decoded through heavy background noise.
+                let pid = 0; 
+                
+                // Blast at high volume
+                const vol = 50; 
 
-                const vol = parseInt(document.getElementById('tx-volume').value) || 10;
                 const raw = ggwaveModule.encode(ggwaveInstanceTx, text, pid, vol);
                 const buf = new ArrayBuffer(raw.byteLength);
                 new raw.constructor(buf).set(raw);

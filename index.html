@@ -85,18 +85,6 @@
                         <label for="tx-text">Code to broadcast</label>
                         <input type="text" id="tx-text" placeholder="e.g. A7X9" maxlength="16">
                     </div>
-                    <div class="form-group">
-                        <label for="tx-protocol">Protocol</label>
-                        <select id="tx-protocol">
-                        <option value="Audible-Fastest" selected>Audible-Fastest (max range, brief chirp)</option>
-                        <option value="Audible-Fast">Audible-Fast (good range, slightly longer)</option>
-                        <option value="Ultrasound-Fast">Ultrasound-Fast (silent, ~1m range)</option>
-                    </select>
-                    </div>
-                    <div class="form-group">
-                        <label for="tx-volume">Volume: <span id="vol-label">10</span></label>
-                        <input type="range" id="tx-volume" min="1" max="25" value="10" style="width:100%" oninput="document.getElementById('vol-label').textContent=this.value">
-                    </div>
                     <button class="btn btn-admin" id="btn-broadcast">Broadcast Sound</button>
                     <div class="status" id="broadcast-status"></div>
                 </div>
