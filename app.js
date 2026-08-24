@@ -560,8 +560,9 @@ document.getElementById('btn-broadcast').addEventListener('click', async () => {
             try {
                 if (!ggwaveInstanceTx) ggwaveInstanceTx = ggwaveModule.init(ggwaveModule.getDefaultParameters());
 
-                // Protocol ID 2: AUDIBLE_FASTEST (Very short chirp ~0.3s)
-                let pid = 2; 
+                // Protocol ID 0: AUDIBLE_NORMAL
+                // The "Armored Tortoise" - slow, highly robust, heavy error correction.
+                let pid = 0; 
                 
                 // Blast at high volume
                 const vol = 50; 
@@ -583,18 +584,17 @@ document.getElementById('btn-broadcast').addEventListener('click', async () => {
                 src.buffer = abuf;
                 src.connect(txAudioCtx.destination);
                 
-                // NEW: Loop the short sound continuously!
-                src.loop = true;
-                src.start(0);
-
-                // Stop the looping after 4 seconds (gives about ~12 rapid-fire chirps)
-                setTimeout(() => {
-                    try { src.stop(); } catch(e) {}
+                // Play EXACTLY ONCE. The robust error correction handles the noise.
+                src.loop = false;
+                
+                src.onended = () => {
                     btn.disabled = false;
                     stat.className = 'status success';
                     stat.textContent = 'Broadcast complete ✓';
-                    showToast('Rapid burst broadcasted!', 'success');
-                }, 4000);
+                    showToast('Robust code broadcasted!', 'success');
+                };
+                
+                src.start(0);
             } catch (err) {
                 btn.disabled = false;
                 stat.className = 'status error';
