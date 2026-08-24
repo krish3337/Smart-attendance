@@ -560,10 +560,8 @@ document.getElementById('btn-broadcast').addEventListener('click', async () => {
             try {
                 if (!ggwaveInstanceTx) ggwaveInstanceTx = ggwaveModule.init(ggwaveModule.getDefaultParameters());
 
-                // Protocol ID 0: AUDIBLE_NORMAL
-                // This is the slowest, most robust protocol. It pushes maximum acoustic energy
-                // into the room and can be decoded through heavy background noise.
-                let pid = 0; 
+                // Protocol ID 2: AUDIBLE_FASTEST (Very short chirp ~0.3s)
+                let pid = 2; 
                 
                 // Blast at high volume
                 const vol = 50; 
@@ -584,13 +582,19 @@ document.getElementById('btn-broadcast').addEventListener('click', async () => {
                 const src = txAudioCtx.createBufferSource();
                 src.buffer = abuf;
                 src.connect(txAudioCtx.destination);
-                src.onended = () => {
+                
+                // NEW: Loop the short sound continuously!
+                src.loop = true;
+                src.start(0);
+
+                // Stop the looping after 4 seconds (gives about ~12 rapid-fire chirps)
+                setTimeout(() => {
+                    try { src.stop(); } catch(e) {}
                     btn.disabled = false;
                     stat.className = 'status success';
                     stat.textContent = 'Broadcast complete ✓';
-                    showToast('Code broadcast!', 'success');
-                };
-                src.start(0);
+                    showToast('Rapid burst broadcasted!', 'success');
+                }, 4000);
             } catch (err) {
                 btn.disabled = false;
                 stat.className = 'status error';
