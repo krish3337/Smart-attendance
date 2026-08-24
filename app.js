@@ -560,9 +560,12 @@ document.getElementById('btn-broadcast').addEventListener('click', async () => {
             try {
                 if (!ggwaveInstanceTx) ggwaveInstanceTx = ggwaveModule.init(ggwaveModule.getDefaultParameters());
 
-                // Protocol ID 0: AUDIBLE_NORMAL
-                // The "Armored Tortoise" - slow, highly robust, heavy error correction.
+                // Read protocol from dropdown (0 = Audible, 3 = Ultrasound)
                 let pid = 0; 
+                const protoSelect = document.getElementById('tx-protocol');
+                if (protoSelect) {
+                    pid = parseInt(protoSelect.value) || 0;
+                }
                 
                 // Blast at high volume
                 const vol = 50; 
