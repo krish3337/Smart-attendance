@@ -561,9 +561,11 @@ document.getElementById('btn-broadcast').addEventListener('click', async () => {
             try {
                 if (!ggwaveInstanceTx) ggwaveInstanceTx = ggwaveModule.init(ggwaveModule.getDefaultParameters());
 
-                let pid = ggwaveModule.ProtocolId ? (ggwaveModule.ProtocolId.GGWAVE_PROTOCOL_ULTRASOUND_FAST || 4) : 4;
-                if (proto === 'Ultrasound-Normal') pid = ggwaveModule.ProtocolId ? (ggwaveModule.ProtocolId.GGWAVE_PROTOCOL_ULTRASOUND_NORMAL || 3) : 3;
-                if (proto === 'Ultrasound-Fastest') pid = ggwaveModule.ProtocolId ? (ggwaveModule.ProtocolId.GGWAVE_PROTOCOL_ULTRASOUND_FASTEST || 5) : 5;
+                // Protocol IDs: AUDIBLE_NORMAL=0, AUDIBLE_FAST=1, AUDIBLE_FASTEST=2,
+                //               ULTRASOUND_NORMAL=3, ULTRASOUND_FAST=4, ULTRASOUND_FASTEST=5
+                let pid = 2; // Default: Audible-Fastest (max range)
+                if (proto === 'Audible-Fast') pid = 1;
+                if (proto === 'Ultrasound-Fast') pid = 4;
 
                 const vol = parseInt(document.getElementById('tx-volume').value) || 10;
                 const raw = ggwaveModule.encode(ggwaveInstanceTx, text, pid, vol);
@@ -635,22 +637,14 @@ document.getElementById('btn-listen').addEventListener('click', async () => {
 
         const source = rxAudioCtx.createMediaStreamSource(stream);
 
-        // HIGH-PASS FILTER at 10kHz — kills all low-frequency noise
-        // (voices, AC, fans, traffic, music) before it reaches the decoder.
-        // ggwave ultrasound operates at ~15-19kHz so this is safe.
-        const highPass = rxAudioCtx.createBiquadFilter();
-        highPass.type = 'highpass';
-        highPass.frequency.value = 10000;  // 10 kHz cutoff
-        highPass.Q.value = 0.7;            // Butterworth response (flat passband)
-
-        // Smaller buffer = faster detection (2048 vs 4096)
+        // Small buffer = fast detection
         const processor = rxAudioCtx.createScriptProcessor(2048, 1, 1);
         const gain = rxAudioCtx.createGain();
         gain.gain.value = 0;
 
-        // Chain: mic → high-pass filter → processor → silent output
-        source.connect(highPass);
-        highPass.connect(processor);
+        // Chain: mic → processor → silent output
+        // No filter needed — ggwave handles noise rejection internally
+        source.connect(processor);
         processor.connect(gain);
         gain.connect(rxAudioCtx.destination);
 
